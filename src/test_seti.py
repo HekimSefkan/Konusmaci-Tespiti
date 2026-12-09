@@ -30,6 +30,10 @@ KARSILASTIRMA_SUTUNLARI = ["deney", "dev_kayit", "dev_der", "dev_jer", "dev_f1",
                            "test_kayit", "test_der", "test_jer", "test_f1"]
 GRUP_SUTUNLARI = ["grup", "kayit_sayisi", "der", "jer_ort", "mikro_f1", "makro_f1"]
 EN_KOTU_SUTUNLARI = ["kayit", "der", "jer", "f1", "ses_sn", "ref_konusmaci", "sistem_konusmaci"]
+# Test E5'i varsayilanlar.json'daki e5_esik (0,70) ile çalışır; Hafta 4 ozet.csv'deki E5 satırı eski eşikle
+# (0,79346) ölçüldüğü için dev karşılığı olarak kullanılmaz. Kaynak: Hafta 5, eşik 0,70, değerlendirme yarısı
+# (108 kayıt; DER, JER ortalaması, mikro değişim F1). Hafta 5 E5_ayarli_ozet.json verilirse o kullanılır.
+E5_AYARLI_DEV = {"kayit_sayisi": 108, "der": 0.0869, "jer_ort": 0.1595, "mikro_f1": 0.618}
 
 
 # ---------------------------------------------------------------------------
@@ -254,10 +258,12 @@ def karsilastirma(dev_ozet: str | None, test_ozet: str, deneyler=("E2", "E4", "E
                   dev_ek: dict[str, str] | None = None) -> list[dict]:
     """Dev değerlendirme yarısı ve test özetlerini yan yana koyar (KARSILASTIRMA_SUTUNLARI).
 
-    dev_ozet: Hafta 4 ozet.csv. dev_ek: {deney: json yolu}; verilen ve var olan JSON (toplu.ozet_hesapla
-    biçimi, ör. Hafta 5 E5_ayarli_ozet.json) o deneyin dev değerini değiştirir. Eksik değer NaN.
+    dev_ozet: Hafta 4 ozet.csv. E5'in dev değeri bu dosyadan değil E5_AYARLI_DEV'den (Hafta 5, eşik 0,70)
+    alınır. dev_ek: {deney: json yolu}; verilen ve var olan JSON (toplu.ozet_hesapla biçimi, ör. Hafta 5
+    E5_ayarli_ozet.json) o deneyin dev değerini değiştirir. Eksik değer NaN.
     """
     dev, test = _ozet_sozluk(dev_ozet), _ozet_sozluk(test_ozet)
+    dev["E5"] = dict(E5_AYARLI_DEV)  # Hafta 4 E5 satırı eşik 0,79346 ile; test E5'i 0,70 ile çalışır
     for deney, yol in (dev_ek or {}).items():
         if yol and os.path.isfile(yol):
             with open(yol, encoding="utf-8") as f:

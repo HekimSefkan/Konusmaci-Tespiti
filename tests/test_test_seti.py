@@ -54,6 +54,11 @@ def test_karsilastirma_dev_ve_test_yan_yana(tmp_path):
     assert e4["dev_kayit"] == 108 and e4["test_kayit"] == 232
     e5s = next(r for r in satirlar if r["deney"] == "E5")
     assert e5s["dev_der"] == pytest.approx(0.05) and e5s["dev_f1"] == pytest.approx(0.7)  # Hafta 5 JSON'u
+    # JSON yoksa E5'in dev değeri Hafta 4 ozet.csv'den (eski eşik) değil, Hafta 5 ayarlı sonucundan gelir
+    e5v = next(r for r in test_seti.karsilastirma(str(dev), str(test), dev_ek={"E5": str(tmp_path / "yok.json")})
+               if r["deney"] == "E5")
+    assert e5v["dev_der"] == pytest.approx(0.0869) and e5v["dev_jer"] == pytest.approx(0.1595)
+    assert e5v["dev_f1"] == pytest.approx(0.618) and e5v["dev_kayit"] == 108 and e5v["test_der"] == pytest.approx(0.12)
     bos = test_seti.karsilastirma(None, str(test), deneyler=("E2",))[0]
     assert math.isnan(bos["dev_der"]) and bos["test_der"] == pytest.approx(0.12)
 
