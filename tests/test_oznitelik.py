@@ -77,6 +77,21 @@ def test_cpu_yapilandir_cuda_varken_torch_ayarlarini_degistirmez(monkeypatch):
     assert "silero_vad" not in sys.modules
 
 
+def test_cpu_yapilandir_torch_yoksa_none_doner(monkeypatch):
+    monkeypatch.setattr(oznitelik, "_cpu_yapilandirildi", False)
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    import_ = builtins.__import__
+
+    def torch_yok(ad, *args, **kwargs):
+        if ad == "torch":
+            raise ImportError("torch kurulu değil")
+        return import_(ad, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", torch_yok)
+
+    assert oznitelik.cpu_yapilandir() is None
+
+
 # --- pencerele (yerelde çalışır) -----------------------------------------
 
 def test_bos_girdi():

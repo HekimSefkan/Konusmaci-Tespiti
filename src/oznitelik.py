@@ -36,6 +36,11 @@ def cpu_yapilandir() -> dict | None:
     global _cpu_yapilandirildi
     if _cpu_yapilandirildi:
         return None
+    try:
+        import torch
+    except ImportError:
+        return None
+
     thread_text = os.environ.get("KT_ECAPA_CPU_THREADS")
     interop_text = os.environ.get("KT_ECAPA_CPU_INTEROP_THREADS")
 
@@ -54,7 +59,6 @@ def cpu_yapilandir() -> dict | None:
         else min(4, os.cpu_count() or 1)
     )
     is_arasi = pozitif_tamsayi("KT_ECAPA_CPU_INTEROP_THREADS", interop_text) if interop_text is not None else None
-    import torch
 
     if torch.cuda.is_available():
         return None
