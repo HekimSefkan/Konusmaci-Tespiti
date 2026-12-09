@@ -156,11 +156,18 @@ def zaman_cizelgesi(seritler: list[dict], degisimler=(), baslik: str | None = No
                           row=i, col=1)
         fig.update_yaxes(categoryorder="array", categoryarray=satirlar, autorange="reversed", fixedrange=True,
                          automargin=True, ticksuffix="  ", row=i, col=1)
-    for t in degisimler:
-        fig.add_vline(x=t, line_dash="dash", line_width=1, line_color="rgba(128,128,128,0.75)", row="all", col=1)
-    if vurgu:
-        fig.add_vrect(x0=vurgu[0], x1=vurgu[1], fillcolor="rgba(255,193,7,0.30)", line_width=0, layer="below",
-                      row="all", col=1)
+    degisimler = list(degisimler)
+    sekiller = []
+    for i in range(1, len(seritler) + 1):
+        xref = "x" if i == 1 else f"x{i}"
+        yref = f"y{i} domain" if i > 1 else "y domain"
+        sekiller.extend(dict(type="line", x0=t, x1=t, y0=0, y1=1, xref=xref, yref=yref,
+                             line=dict(dash="dash", width=1, color="rgba(128,128,128,0.75)"))
+                        for t in degisimler)
+        if vurgu:
+            sekiller.append(dict(type="rect", x0=vurgu[0], x1=vurgu[1], y0=0, y1=1, xref=xref, yref=yref,
+                                 fillcolor="rgba(255,193,7,0.30)", line=dict(width=0), layer="below"))
+    fig.update_layout(shapes=sekiller)
     fig.update_layout(barmode="overlay", bargap=0.15 if not coklu else 0.25,
                       title=dict(text=baslik or "", x=0.01, font_size=14))
     fig.update_xaxes(rangemode="tozero")
