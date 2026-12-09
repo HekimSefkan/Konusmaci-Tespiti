@@ -43,6 +43,7 @@ gradio==6.17.3
 # 6.9.0: plotly.js 3.7.0'i hedefler; gradio 6.17.3'un arayuzu plotly.js 3.8.2 ile gelir (ayni ana surum).
 # plotly 7.x plotly.js 4'u hedefler, bu yuzden secilmedi.
 plotly==6.9.0
+pandas==2.3.3
 
 # --- Opt-in external identity provider (app.py --google-auth) ---
 Authlib==1.9.10
