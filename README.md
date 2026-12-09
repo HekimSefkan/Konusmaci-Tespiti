@@ -3,7 +3,7 @@
 ## Proje Hakkında
 Bu proje, Fırat Üniversitesi Bilgisayar Mühendisliği Tasarım Dersi kapsamında **Grup 68** tarafından geliştirilmektedir. Projenin temel amacı; çoklu konuşmacı içeren ses kayıtlarını analiz ederek, "Kim, ne zaman konuştu?" sorusuna yanıt verebilen (Speaker Diarization) otomatik bir makine öğrenmesi sistemi tasarlamaktır. 
 
-Sistem sesi 16 kHz mono'ya çevirir, Silero VAD ile konuşma bölgelerini bulur, 1,5 sn'lik pencerelerden MFCC (26 boyut) veya ECAPA-TDNN (192 boyut) öznitelikleri çıkarır ve bunları kosinüs uzaklıklı AHC ile kümeler. İsteğe bağlı olarak küçük bir MLP konuşmacı değişim noktalarını tahmin eder (E5). Sonuç RTTM, CSV veya JSON olarak yazılır; Gradio arayüzü ile tarayıcıdan kullanılabilir.
+Sistem sesi 16 kHz mono'ya çevirir, Silero VAD ile konuşma bölgelerini bulur, 1,5 sn'lik pencerelerden MFCC (26 boyut) veya ECAPA-TDNN (192 boyut) öznitelikleri çıkarır ve bunları kosinüs uzaklıklı AHC ile kümeler. Deneysel E5 yönteminde küçük bir MLP değişim noktalarını tahmin eder; yalnızca toplu deney hattında kullanılır. Sonuç RTTM, CSV veya JSON olarak yazılır; Gradio arayüzü ile tarayıcıdan kullanılabilir.
 
 ## Takım Üyeleri
 * **Hekim Sefkan Elik**: Veri ve Test

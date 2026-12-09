@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # src.uyumluluk
 
 SR = 16000
 MODULLER = ["numpy", "scipy", "sklearn", "librosa", "soundfile", "torch", "torchaudio",
-            "speechbrain", "silero_vad", "webrtcvad", "noisereduce", "pyannote.metrics",
+            "speechbrain", "silero_vad", "webrtcvad", "pyannote.metrics",
             "matplotlib"]
 
 
