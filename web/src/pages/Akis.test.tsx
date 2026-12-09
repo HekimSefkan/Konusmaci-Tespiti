@@ -1,0 +1,78 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { App } from "@/App";
+
+describe("Stüdyo iskelet akışı", () => {
+  it("demo kilidinde hatalı şifreyi reddeder, geçerli şifreyle karşılama ekranını açar", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const sifreGirdi = screen.getByLabelText("Erişim Şifresi");
+    const girisDugmesi = screen.getByTestId("giris-dugmesi");
+
+    await user.type(sifreGirdi, "yanlis");
+    await user.click(girisDugmesi);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/doğrulanamadı/i);
+
+    await user.clear(sifreGirdi);
+    await user.type(sifreGirdi, "studyodemo");
+    await user.click(girisDugmesi);
+
+    expect(
+      await screen.findByRole("heading", { name: /Kim, ne zaman konuştu\?/i })
+    ).toBeInTheDocument();
+  });
+
+  it("dosya seçilince dalga ve süre anında görünür ve isteğe bağlı ayarlar açılır", async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem("kt_oturum_acik", "1");
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: /Kim, ne zaman konuştu\?/i })
+    ).toBeInTheDocument();
+
+    const dosyaGirdi = screen.getByTestId("ses-dosya-girdi") as HTMLInputElement;
+    const sahteSes = new File([new Uint8Array(64_000)], "deneme_kayit.wav", {
+      type: "audio/wav",
+    });
+
+    await user.upload(dosyaGirdi, sahteSes);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("secili-dosya-adi")).toHaveTextContent(
+        "deneme_kayit.wav"
+      );
+    });
+
+    expect(screen.getByTestId("ses-dalga-tuvali")).toBeInTheDocument();
+    expect(screen.getByTestId("secili-dosya-suresi")).toBeInTheDocument();
+    expect(screen.getByTestId("analiz-et-dugmesi")).toBeEnabled();
+
+    const ayarTetik = screen.getByTestId("istege-bagli-ayarlar-tetik");
+    await user.click(ayarTetik);
+    expect(screen.getByLabelText("Konuşmacı sayısı")).toBeInTheDocument();
+    expect(screen.getByLabelText("Hassasiyet (eşik)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Referans RTTM")).toBeInTheDocument();
+  });
+
+  it("örnek kayıt seçilince önizleme yüklenir ve tema değiştirilebilir", async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem("kt_oturum_acik", "1");
+    render(<App />);
+
+    await user.click(screen.getByTestId("ornek-kayit-baglantisi"));
+    await user.click(screen.getByTestId("ornek-ornek-sldwj"));
+
+    expect(screen.getByTestId("secili-dosya-adi")).toHaveTextContent(
+      "sldwj_000.0-090.0.wav"
+    );
+
+    const temaDugmesi = screen.getByTestId("tema-degistir");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    await user.click(temaDugmesi);
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+});
