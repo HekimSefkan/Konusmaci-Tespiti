@@ -3,18 +3,20 @@
 ## Proje Hakkında
 Bu proje, Fırat Üniversitesi Bilgisayar Mühendisliği Tasarım Dersi kapsamında **Grup 68** tarafından geliştirilmektedir. Projenin temel amacı; çoklu konuşmacı içeren ses kayıtlarını analiz ederek, "Kim, ne zaman konuştu?" sorusuna yanıt verebilen (Speaker Diarization) otomatik bir makine öğrenmesi sistemi tasarlamaktır. 
 
-Proje kapsamında ses verileri üzerindeki gürültüler temizlenecek, Mel-Frekans Kepstral Katsayıları (MFCC) gibi öznitelikler çıkarılacak ve konuşmacıları ayırt etmek için çeşitli kümeleme algoritmaları (GMM, K-Means vb.) uygulanacaktır.
+Sistem sesi 16 kHz mono'ya çevirir, Silero VAD ile konuşma bölgelerini bulur, 1,5 sn'lik pencerelerden MFCC (26 boyut) veya ECAPA-TDNN (192 boyut) öznitelikleri çıkarır ve bunları kosinüs uzaklıklı AHC ile kümeler. İsteğe bağlı olarak küçük bir MLP konuşmacı değişim noktalarını tahmin eder (E5). Sonuç RTTM, CSV veya JSON olarak yazılır; Gradio arayüzü ile tarayıcıdan kullanılabilir.
 
 ## Takım Üyeleri
 * **Hekim Sefkan Elik**: Veri ve Test
 * **Abdullah Şeyh Hilal**: Ön İşleme, VAD, Öznitelik ve Ortam
 * **Cevat Can Aygüler**: Kümeleme, Çıktı ve Entegrasyon
 
-## Kullanılacak Teknolojiler (Planlanan)
-* **Programlama Dili:** Python
-* **Sinyal İşleme:** Librosa, PyAudio
-* **Makine Öğrenmesi & Derin Öğrenme:** Scikit-learn, PyTorch / TensorFlow (İhtiyaca göre)
-* **Diarization Araçları:** Pyannote.audio (Referans ve karşılaştırma için)
+## Kullanılan Teknolojiler
+* **Programlama dili:** Python
+* **Ses ve öznitelik:** soundfile, librosa, torchaudio, Silero VAD, SpeechBrain (ECAPA-TDNN)
+* **Kümeleme ve öğrenme:** scikit-learn, SciPy, PyTorch
+* **Değerlendirme:** pyannote.metrics (DER, JER) ve kendi değişim F1 ölçümümüz
+* **Arayüz:** Gradio, Plotly
+* **Çalışma ortamı:** Google Colab ve Google Drive, Docker (isteğe bağlı)
 
 ## Proje Klasör Yapısı
 ```text
@@ -73,6 +75,18 @@ Güvenlik: aynı e-postaya 5 hatalı girişten sonra 5 dk bekleme; her işlem ö
 ### Hafta 8: Docker ve Google OIDC
 
 Yerel ve Docker kullanımı varsayılan olarak loopback ile sınırlıdır. Yerel Gradio arayüzünde `--share` isteğe bağlı geçici bir genel bağlantı üretir; sabit public host henüz seçilmedi. İsteğe bağlı Google OIDC girişi için kararlı HTTPS URL ve Google OAuth ayarları gerekir; bunlar sağlanana kadar yerel e-posta/şifre girişi kullanılır. Sırlar repoya eklenmez. Ayrıntılar için [Hafta 8 dağıtım notlarına](docs/hafta8-web-deployment.md) bakın.
+
+## Sonuçlar
+
+Ayarlar (eşikler, MFCC ölçeği) yalnızca VoxConverse dev setinin eğitim yarısında seçildi; test seti (232 kayıt) bu ayarlar değiştirilmeden bir kez çalıştırıldı. DER: ±0,25 sn collar, örtüşme dahil. Değişim F1: ±0,5 sn, mikro.
+
+| Deney | Dev DER | Test DER | Test JER | Test değişim F1 |
+|---|---|---|---|---|
+| E2 – MFCC + AHC | %28,29 | %36,66 | %60,88 | 0,259 |
+| **E4 – ECAPA + AHC (varsayılan)** | **%6,13** | **%9,23** | **%17,93** | **0,571** |
+| E5 – ECAPA + değişim modeli (eşik 0,70) | %8,69 | %10,78 | %21,84 | 0,545 |
+
+90 sn ses için medyan süre: Colab Tesla T4 GPU'da ECAPA 1,39 sn, MFCC 1,64 sn. CPU'da ECAPA ortama göre 36–68 sn sürüyor.
 
 ## Kurulum
 
