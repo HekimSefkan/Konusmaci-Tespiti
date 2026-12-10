@@ -64,7 +64,12 @@ describe("Sahte API: örnek kayıtlar ve analiz akışı", () => {
     vi.unstubAllGlobals();
   });
 
+  it("GET /api/ornekler oturum yokken 401 YETKISIZ verir (arayüz kilit ekranına döner)", async () => {
+    await expect(ornekleriGetir()).rejects.toMatchObject({ durum: 401, kod: "YETKISIZ" });
+  });
+
   it("GET /api/ornekler sözleşmedeki biçimde dört örnek döndürür", async () => {
+    window.sessionStorage.setItem("kt_oturum_acik", "1");
     const liste = await ornekleriGetir();
     expect(liste).toHaveLength(4);
     for (const ornek of liste) {

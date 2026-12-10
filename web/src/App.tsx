@@ -31,14 +31,22 @@ const sorguIstemcisi = new QueryClient({
 });
 
 export function UygulamaIcerigi() {
-  const { oturumAcik } = useOturum();
+  const { oturumAcik, denetleniyor } = useOturum();
 
   return (
     <div className="relative min-h-screen text-[var(--studio-fg)]">
       <AuroraArkaPlan />
       <UstBaslik />
 
-      {!oturumAcik ? (
+      {denetleniyor ? (
+        <main
+          role="status"
+          data-testid="oturum-denetleniyor"
+          className="mx-auto max-w-6xl px-4 py-16 text-[var(--studio-fg-muted)]"
+        >
+          Oturum denetleniyor…
+        </main>
+      ) : !oturumAcik ? (
         <KilitSayfasi />
       ) : (
         <Suspense

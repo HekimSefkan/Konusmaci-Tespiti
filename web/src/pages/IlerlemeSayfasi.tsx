@@ -8,7 +8,13 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { analizOlaylarUrl } from "@/api/istemci";
+import {
+  ApiIstemciHatasi,
+  analizOlaylarUrl,
+  analizSonucuGetir,
+  olayKaynagiAc,
+  oturumuYenidenDene,
+} from "@/api/istemci";
 import type {
   DalgaVerisi,
   IslemAsamaAdi,
@@ -132,7 +138,8 @@ export function IlerlemeSayfasi() {
     if (!id) return;
 
     let tamamlandi = false;
-    const kaynak = new EventSource(analizOlaylarUrl(id));
+    let iptalEdildi = false;
+    const kaynak = olayKaynagiAc(analizOlaylarUrl(id));
 
     kaynak.addEventListener("sira", (olay) => {
       try {
@@ -219,15 +226,32 @@ export function IlerlemeSayfasi() {
     });
 
     kaynak.onerror = () => {
-      if (!tamamlandi) {
-        setHataMesaji(
-          "Sunucu olay akışı kesildi. Bağlantınızı veya sunucu durumunu kontrol edin."
-        );
-        kaynak.close();
-      }
+      if (tamamlandi) return;
+      kaynak.close();
+      // Kesinti oturumun bitmesinden olabilir: öyleyse kilit ekranına dönülür
+      oturumuYenidenDene();
+      const kesintiMesaji =
+        "Sunucu olay akışı kesildi. Bağlantınızı veya sunucu durumunu kontrol edin.";
+      // Sonuç zaten hazırsa (bitiş olayı kaçmış olabilir) doğrudan sonuca geç; kayıt yoksa nedenini söyle
+      void analizSonucuGetir(id)
+        .then(() => {
+          if (iptalEdildi) return;
+          tamamlandi = true;
+          navigate(`/analiz/${encodeURIComponent(id)}`, { replace: true });
+        })
+        .catch((hata: unknown) => {
+          if (iptalEdildi) return;
+          tamamlandi = true;
+          setHataMesaji(
+            hata instanceof ApiIstemciHatasi && hata.kod === "BULUNAMADI"
+              ? "Bu analiz bulunamadı. Sunucu yeniden başlatılmış ya da kayıt süresi dolmuş olabilir; lütfen kaydı yeniden yükleyin."
+              : kesintiMesaji
+          );
+        });
     };
 
     return () => {
+      iptalEdildi = true;
       kaynak.close();
     };
   }, [azaltilmis, baglantiDenemesi, id, navigate, sureSn]);

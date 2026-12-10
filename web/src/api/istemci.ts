@@ -22,6 +22,9 @@ export class ApiIstemciHatasi extends Error {
   }
 }
 
+/** Oturum (çerez) sunucuda geçersizse istemcinin kilit ekranına dönmesi için yayınlanan olay. */
+export const OTURUM_BITTI_OLAYI = "kt:oturum-bitti";
+
 export function apiTabanUrlAl(): string {
   const sahteEtkin = import.meta.env.VITE_SAHTE_API === "1";
   if (sahteEtkin) {
@@ -41,10 +44,20 @@ export function apiYolu(yol: string): string {
 }
 
 async function jsonIstegi<T>(yol: string, ayarlar?: RequestInit): Promise<T> {
-  const yanit = await fetch(apiYolu(yol), {
-    credentials: "include",
-    ...ayarlar,
-  });
+  let yanit: Response;
+  try {
+    yanit = await fetch(apiYolu(yol), {
+      credentials: "include",
+      ...ayarlar,
+    });
+  } catch {
+    // Tarayıcının İngilizce "Failed to fetch" iletisi yerine anlaşılır Türkçe mesaj
+    throw new ApiIstemciHatasi(
+      0,
+      "BAGLANTI_YOK",
+      "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin."
+    );
+  }
 
   if (!yanit.ok) {
     let kod = "BILINMEYEN_HATA";
@@ -57,6 +70,10 @@ async function jsonIstegi<T>(yol: string, ayarlar?: RequestInit): Promise<T> {
       }
     } catch {
       // JSON gövdesi yoksa durum kodu mesajını koru
+    }
+    if (yanit.status === 401 && kod === "YETKISIZ" && typeof window !== "undefined") {
+      // Demo kilidi açıkken oturum çerezi süresi dolmuş ya da sunucu sıfırlanmış olabilir
+      window.dispatchEvent(new CustomEvent(OTURUM_BITTI_OLAYI));
     }
     throw new ApiIstemciHatasi(yanit.status, kod, mesaj);
   }
@@ -80,6 +97,31 @@ export async function saglikGetir(): Promise<SaglikYaniti> {
 
 export async function ornekleriGetir(): Promise<Ornek[]> {
   return jsonIstegi<Ornek[]>("/api/ornekler", { method: "GET" });
+}
+
+/**
+ * Tarayıcının geçerli bir oturumu (demo kilidi kapalı ya da çerez geçerli) var mı?
+ * Oturum çerezi HttpOnly olduğundan istemci onu okuyamaz; kilitli uçlardan biri denenir:
+ * 401 → kilit ekranı, başarı → doğrudan içeri. Ağ hatasında kilit ekranı açılır
+ * (giriş denemesi gerçek hatayı gösterir).
+ */
+export async function oturumGecerliMi(): Promise<boolean> {
+  try {
+    const yanit = await fetch(apiYolu("/api/ornekler"), { credentials: "include" });
+    return yanit.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** SSE bağlantısı koptuğunda sebebi anlamak için: oturum bittiyse kilit ekranına dönülür. */
+export function oturumuYenidenDene(): void {
+  void ornekleriGetir().catch(() => undefined);
+}
+
+/** EventSource, API başka kaynaktaysa çerezi yalnızca `withCredentials` ile gönderir. */
+export function olayKaynagiAc(url: string): EventSource {
+  return new EventSource(url, { withCredentials: apiTabanUrlAl() !== "" });
 }
 
 /** `dosya` ile `ornek_kimlik`'ten tam olarak biri verilmelidir (docs/api.md 3.3). */

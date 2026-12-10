@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { motion } from "motion/react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import {
   ApiIstemciHatasi,
   analizSesUrl,
@@ -66,11 +66,21 @@ export function SonucSayfasi() {
     );
   }
 
+  // Analiz hâlâ çalışıyorsa (ör. eski bir bağlantı) sonuç yerine canlı ilerleme gösterilir
+  if (sorgu.error instanceof ApiIstemciHatasi && sorgu.error.kod === "HENUZ_HAZIR") {
+    return <Navigate to={`/analiz/${encodeURIComponent(id)}/ilerleme`} replace />;
+  }
+
   if (sorgu.isError || !sorgu.data) {
     const mesaj =
       sorgu.error instanceof ApiIstemciHatasi
         ? sorgu.error.message
         : "Sonuç alınamadı. Lütfen yeniden deneyin.";
+    // Ağ kesintisi ve sunucu hatası geçicidir; kayıt bulunamadı gibi hatalar için tekrar denemek anlamsız
+    const tekrarDenenebilir =
+      !(sorgu.error instanceof ApiIstemciHatasi) ||
+      sorgu.error.durum === 0 ||
+      sorgu.error.durum >= 500;
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6">
         <Card role="alert" data-testid="sonuc-hata" className="space-y-4 p-6">
@@ -83,12 +93,19 @@ export function SonucSayfasi() {
               <p className="text-sm text-[var(--studio-fg-muted)]">{mesaj}</p>
             </div>
           </div>
-          <Button asChild variant="outline">
-            <Link to="/">
-              <ArrowLeft className="h-4 w-4" />
-              <span>Yeni kayıt</span>
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {tekrarDenenebilir && (
+              <Button type="button" onClick={() => void sorgu.refetch()}>
+                Yeniden dene
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link to="/">
+                <ArrowLeft className="h-4 w-4" />
+                <span>Yeni kayıt</span>
+              </Link>
+            </Button>
+          </div>
         </Card>
       </main>
     );
@@ -234,7 +251,7 @@ function SonucSahnesi({
           </motion.div>
 
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <motion.div {...giris(0.7)}>
+            <motion.div {...giris(0.7)} className="min-w-0">
               <Card className="h-full p-5 sm:p-6">
                 <KonusmaciKureleri
                   analizKimligi={sonuc.id}
@@ -250,7 +267,7 @@ function SonucSahnesi({
               </Card>
             </motion.div>
 
-            <motion.div {...giris(0.8)}>
+            <motion.div {...giris(0.8)} className="min-w-0">
               <Card className="flex h-full items-center justify-center p-5 sm:p-6">
                 <OynaticiPanel
                   motor={motor}

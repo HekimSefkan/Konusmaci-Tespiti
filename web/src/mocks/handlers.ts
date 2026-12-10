@@ -222,6 +222,14 @@ export const handlers = [
   }),
 
   http.get("/api/ornekler", () => {
+    // Gerçek sunucuda demo kilidi açıkken oturum çerezi olmayan istek 401 alır; arayüz bu yanıtla
+    // "kilit ekranı mı, doğrudan içeri mi?" kararını verir. Sahte API oturumu sekmedeki işaretten bilir.
+    const oturumVar =
+      typeof window === "undefined" ||
+      window.sessionStorage.getItem("kt_oturum_acik") === "1";
+    if (!oturumVar) {
+      return hataYaniti(401, "YETKISIZ", "Bu işlem için önce giriş yapmalısınız.");
+    }
     return HttpResponse.json(ORNEK_LISTESI);
   }),
 

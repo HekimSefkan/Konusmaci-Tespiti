@@ -8,7 +8,8 @@ describe("Stüdyo iskelet akışı", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const sifreGirdi = screen.getByLabelText("Erişim Şifresi");
+    // Açılışta sunucudaki oturum denetlenir; 401 gelince kilit ekranı açılır
+    const sifreGirdi = await screen.findByLabelText("Erişim Şifresi");
     const girisDugmesi = screen.getByTestId("giris-dugmesi");
 
     await user.type(sifreGirdi, "yanlis");
