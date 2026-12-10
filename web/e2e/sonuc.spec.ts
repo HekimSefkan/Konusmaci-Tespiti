@@ -1,0 +1,123 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function girisYapVeSonucuAc(page: Page, analizKimligi: string) {
+  await page.goto("/");
+  await page.getByLabel("Erişim Şifresi").fill("demo-giris");
+  await page.getByTestId("giris-dugmesi").click();
+  await page.waitForSelector('[data-testid="birakma-alani"]');
+  // Oturum sekmede kalır; sonuç ekranı doğrudan adresle de açılabilir
+  await page.goto(`/analiz/${analizKimligi}`);
+  await expect(page.getByTestId("sonuc-sahnesi")).toBeVisible();
+  await expect(page.getByTestId("ozet-cumlesi")).toBeVisible();
+}
+
+const sesDurumu = (page: Page) =>
+  page.evaluate(() => {
+    const ses = document.querySelector("audio") as HTMLAudioElement | null;
+    return ses
+      ? { zaman: ses.currentTime, duraklatildi: ses.paused, sure: ses.duration }
+      : null;
+  });
+
+test.describe("Sonuç ekranı", () => {
+  test("sonuç açılır, ses kendiliğinden çalmaz; balona tıklayınca o andan çalar", async ({
+    page,
+  }) => {
+    await girisYapVeSonucuAc(page, "ornek-sldwj");
+
+    // İlk katman: kişi sayısı, kürelerle konuşma payı ve akış kaydırmadan önce gelir
+    await expect(page.getByTestId("ozet-cumlesi")).toContainText("3 kişi konuşuyor");
+    await expect(page.getByTestId("renkli-dalga")).toBeVisible();
+    await expect(page.getByTestId(/^konusmaci-kuresi-/)).toHaveCount(3);
+    await expect(page.getByTestId("konusma-akisi")).toBeVisible();
+
+    // Ses asla kendiliğinden çalmaz
+    await page.waitForTimeout(800);
+    const baslangic = await sesDurumu(page);
+    expect(baslangic?.duraklatildi).toBe(true);
+    expect(baslangic?.zaman).toBe(0);
+
+    // Üçüncü balona tıkla
+    const balon = page.getByTestId("konusma-balonu").nth(2);
+    const bas = Number(await balon.getAttribute("data-bas"));
+    expect(bas).toBeGreaterThan(10);
+    await balon.click();
+
+    await expect
+      .poll(async () => (await sesDurumu(page))?.duraklatildi, { timeout: 8_000 })
+      .toBe(false);
+    const sonra = await sesDurumu(page);
+    expect(sonra!.zaman).toBeGreaterThanOrEqual(bas - 0.05);
+    expect(sonra!.zaman).toBeLessThan(bas + 3);
+
+    // Çalan balon vurgulanır
+    await expect(balon).toHaveAttribute("data-aktif", "1");
+    await expect(page.getByTestId("oynat-dugmesi")).toHaveAttribute("data-caliyor", "1");
+  });
+
+  test("Boşluk tuşu oynatıp duraklatır, hız seçilebilir", async ({ page }) => {
+    await girisYapVeSonucuAc(page, "ornek-sldwj");
+
+    await page.getByTestId("hiz-1.5").click();
+    await page.mouse.click(5, 300); // odağı sayfa gövdesine ver
+    await page.keyboard.press("Space");
+    await expect
+      .poll(async () => (await sesDurumu(page))?.duraklatildi, { timeout: 8_000 })
+      .toBe(false);
+    await page.keyboard.press("Space");
+    await expect
+      .poll(async () => (await sesDurumu(page))?.duraklatildi, { timeout: 8_000 })
+      .toBe(true);
+    const hiz = await page.evaluate(
+      () => (document.querySelector("audio") as HTMLAudioElement).playbackRate
+    );
+    expect(hiz).toBe(1.5);
+  });
+
+  test("'Sesini dinle' o kişinin en uzun konuşmasını çalar", async ({ page }) => {
+    await girisYapVeSonucuAc(page, "ornek-sldwj");
+    const dugme = page.getByTestId(/^sesini-dinle-/).first();
+    await dugme.click();
+    await expect
+      .poll(async () => (await sesDurumu(page))?.duraklatildi, { timeout: 8_000 })
+      .toBe(false);
+  });
+
+  test("Ayrıntılar, Teknik görünüm ve İndir menüsü çalışır", async ({ page }) => {
+    await girisYapVeSonucuAc(page, "ornek-sldwj");
+
+    await page.getByTestId("ayrintilar-dugmesi").click();
+    await expect(page.locator("#ayrintilar-alani")).toBeVisible();
+    await page.getByTestId("teknik-dugmesi").click();
+    await expect(page.locator("#teknik-alani")).toBeVisible();
+
+    await page.getByTestId("indir-dugmesi").click();
+    await expect(page.getByTestId("indir-rttm")).toBeVisible();
+    await expect(page.getByTestId("indir-csv")).toBeVisible();
+    await expect(page.getByTestId("indir-json")).toBeVisible();
+  });
+
+  test("30 dk / 8 kişi / 400 değişimli kayıt akıcı açılır ve yakınlaştırılabilir", async ({
+    page,
+  }) => {
+    await girisYapVeSonucuAc(page, "ornek-30dk-panel");
+
+    await expect(page.getByTestId(/^konusmaci-kuresi-/)).toHaveCount(8);
+    // Sanal liste: yüzlerce söz olsa da DOM'da yalnızca görünenler vardır
+    const cizilen = await page.getByTestId("konusma-balonu").count();
+    expect(cizilen).toBeLessThan(40);
+    await expect(page.getByTestId("dalga-minimap")).toBeVisible();
+
+    await page.getByTestId("dalga-yakinlastir").click();
+    await page.getByTestId("dalga-yakinlastir").click();
+    await expect(page.getByTestId("renkli-dalga")).toBeVisible();
+  });
+
+  test("hareket azaltma tercihinde sonuç yine eksiksiz görünür", async ({ browser }) => {
+    const baglam = await browser.newContext({ reducedMotion: "reduce" });
+    const sayfa = await baglam.newPage();
+    await girisYapVeSonucuAc(sayfa, "ornek-luvfz");
+    await expect(sayfa.getByTestId(/^konusmaci-kuresi-/)).toHaveCount(7);
+    await baglam.close();
+  });
+});

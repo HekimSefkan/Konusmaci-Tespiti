@@ -8,6 +8,14 @@ interface SayarakSayiProps {
   sonEk?: string;
   sureMs?: number;
   className?: string;
+  /** "05" gibi baştaki sıfırları korumak için asgari hane sayısı */
+  minHane?: number;
+  /** Özel biçim (ör. süreyi dk:sn yazmak); verilirse ondalık/ek/minHane yok sayılır */
+  bicimle?: (deger: number) => string;
+  /** Sayarak gelmenin başlama gecikmesi (ms) */
+  gecikmeMs?: number;
+  /** Verilirse ilk gösterimde bu değerden `deger`'e sayar (ör. 0) */
+  baslangic?: number;
 }
 
 export function SayarakSayi({
@@ -17,60 +25,69 @@ export function SayarakSayi({
   sonEk = "",
   sureMs = 520,
   className = "",
+  minHane,
+  bicimle,
+  gecikmeMs = 0,
+  baslangic,
 }: SayarakSayiProps) {
   const azaltilmis = useAzaltilmisHareket();
-  const [gorunen, setGorunen] = useState<number>(deger);
-  const oncekiRef = useRef<number>(deger);
+  const [gorunen, setGorunen] = useState<number>(baslangic ?? deger);
+  // Ekranda o an gösterilen değer: animasyon yarıda kesilirse oradan devam edilir
+  const gorunenRef = useRef<number>(baslangic ?? deger);
 
   useEffect(() => {
     if (azaltilmis) {
+      gorunenRef.current = deger;
       setGorunen(deger);
-      oncekiRef.current = deger;
       return;
     }
 
-    const baslangic = oncekiRef.current;
+    const bas = gorunenRef.current;
     const hedef = deger;
-    if (Math.abs(hedef - baslangic) < 0.001) {
+    if (Math.abs(hedef - bas) < 0.001) {
+      gorunenRef.current = hedef;
       setGorunen(hedef);
       return;
     }
 
-    const basZaman = performance.now();
+    const basZaman = performance.now() + gecikmeMs;
     let rafId = 0;
 
     const adim = (simdi: number) => {
-      const gecen = simdi - basZaman;
+      const gecen = Math.max(0, simdi - basZaman);
       const t = Math.min(1, gecen / sureMs);
       // Yumuşak sönümlü eğri
       const e = 1 - Math.pow(1 - t, 3);
-      const ara = baslangic + (hedef - baslangic) * e;
+      const ara = bas + (hedef - bas) * e;
+      gorunenRef.current = ara;
       setGorunen(ara);
       if (t < 1) {
         rafId = window.requestAnimationFrame(adim);
-      } else {
-        oncekiRef.current = hedef;
       }
     };
 
     rafId = window.requestAnimationFrame(adim);
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
-      oncekiRef.current = hedef;
     };
-  }, [azaltilmis, deger, sureMs]);
+  }, [azaltilmis, deger, gecikmeMs, sureMs]);
 
   const gosterilen = azaltilmis ? deger : gorunen;
-  const bicimli =
-    ondalik > 0
-      ? gosterilen.toFixed(ondalik).replace(".", ",")
-      : String(Math.round(gosterilen));
+  let bicimli: string;
+  if (bicimle) {
+    bicimli = bicimle(gosterilen);
+  } else if (ondalik > 0) {
+    bicimli = gosterilen.toFixed(ondalik).replace(".", ",");
+  } else {
+    bicimli = String(Math.round(gosterilen));
+  }
+  if (!bicimle && minHane) bicimli = bicimli.padStart(minHane, "0");
 
   return (
     <span className={`tabular-nums ${className}`}>
-      {onEk}
+      {bicimle ? "" : onEk}
       {bicimli}
-      {sonEk}
+      {bicimle ? "" : sonEk}
     </span>
   );
 }

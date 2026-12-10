@@ -14,10 +14,15 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "react-router-dom";
-import { ApiIstemciHatasi, analizBaslat } from "@/api/istemci";
-import type { DalgaVerisi } from "@/api/sozlesme";
+import {
+  ApiIstemciHatasi,
+  analizBaslat,
+  ornekleriGetir,
+} from "@/api/istemci";
+import type { DalgaVerisi, Ornek } from "@/api/sozlesme";
 import { GirisDalgaSahnesi } from "@/components/studyo/GirisDalgaSahnesi";
 import { SayarakSayi } from "@/components/studyo/SayarakSayi";
 import { SesDalgaTuvali } from "@/components/studyo/SesDalgaTuvali";
@@ -32,15 +37,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { useAzaltilmisHareket } from "@/hooks/useAzaltilmisHareket";
 import { boyutBicimle, sureBicimle } from "@/lib/sure";
-import { dosyadanDalgaCikar, sentetikWavOlustur } from "@/lib/sesDalga";
+import { dosyadanDalgaCikar, yedekDalgaUret } from "@/lib/sesDalga";
 import { cn } from "@/lib/utils";
-import { ORNEK_KAYITLAR, type OrnekKayitTanimi } from "@/mocks/ornekVeriler";
 
+/** Yüklenen dosya (`dosya`) ya da sunucudaki örnek kayıt (`ornekKimlik`); ikisinden biri vardır. */
 interface SeciliSesDurumu {
-  dosya: File;
+  dosya?: File;
+  ornekKimlik?: string;
+  ad: string;
   dalga: DalgaVerisi;
   sureSn: number;
-  ornekKimlik?: string;
 }
 
 export function KarsilamaSayfasi() {
@@ -63,6 +69,13 @@ export function KarsilamaSayfasi() {
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [hataMesaji, setHataMesaji] = useState<string | null>(null);
 
+  const ornekSorgu = useQuery({
+    queryKey: ["ornekler"],
+    queryFn: ornekleriGetir,
+    staleTime: 60_000,
+    retry: 1,
+  });
+
   const dosyaIsle = useCallback(async (dosya: File) => {
     setHataMesaji(null);
     setDalgaHazirlaniyor(true);
@@ -70,6 +83,7 @@ export function KarsilamaSayfasi() {
       const sonuc = await dosyadanDalgaCikar(dosya);
       setSeciliSes({
         dosya,
+        ad: dosya.name,
         dalga: sonuc.dalga,
         sureSn: sonuc.sureSn,
       });
@@ -78,17 +92,15 @@ export function KarsilamaSayfasi() {
     }
   }, []);
 
-  const ornekYukle = useCallback((ornek: OrnekKayitTanimi) => {
+  const ornekSec = useCallback((ornek: Ornek) => {
     setHataMesaji(null);
-    const wavBytes = sentetikWavOlustur(4);
-    const kopya = new Uint8Array(wavBytes.byteLength);
-    kopya.set(wavBytes);
-    const dosya = new File([kopya], ornek.dosyaAdi, { type: "audio/wav" });
+    // Örnek kayıt sunucuda durur; tarayıcıda yalnızca temsilî bir dalga çizilir.
+    const yedek = yedekDalgaUret(ornek.ad, 0, ornek.sure_sn);
     setSeciliSes({
-      dosya,
-      dalga: ornek.sonuc.dalga,
-      sureSn: ornek.sureSn,
-      ornekKimlik: ornek.id,
+      ornekKimlik: ornek.kimlik,
+      ad: ornek.ad,
+      dalga: yedek.dalga,
+      sureSn: ornek.sure_sn,
     });
     setOrneklerAcik(false);
   }, []);
@@ -128,16 +140,16 @@ export function KarsilamaSayfasi() {
 
     try {
       const yanit = await analizBaslat({
-        dosya: seciliSes.dosya,
+        dosya: seciliSes.dosya ?? null,
+        ornek_kimlik: seciliSes.dosya ? null : seciliSes.ornekKimlik,
         konusmaci_sayisi: kSayisi,
         esik: esikDegeri,
         referans: referansRttm,
-        ornek_kimlik: seciliSes.ornekKimlik,
       });
 
       navigate(`/analiz/${encodeURIComponent(yanit.id)}/ilerleme`, {
         state: {
-          dosyaAdi: seciliSes.dosya.name,
+          dosyaAdi: seciliSes.ad,
           sureSn: seciliSes.sureSn,
           dalga: seciliSes.dalga,
           baslangicSira: yanit.sira,
@@ -287,7 +299,7 @@ export function KarsilamaSayfasi() {
                       data-testid="secili-dosya-adi"
                       className="truncate text-sm font-semibold text-[var(--studio-fg)] sm:text-base"
                     >
-                      {seciliSes.dosya.name}
+                      {seciliSes.ad}
                     </p>
                     <p className="flex items-center gap-2 text-xs text-[var(--studio-fg-muted)] font-mono-tabular">
                       <span data-testid="secili-dosya-suresi">
@@ -300,7 +312,11 @@ export function KarsilamaSayfasi() {
                         )
                       </span>
                       <span>·</span>
-                      <span>{boyutBicimle(seciliSes.dosya.size)}</span>
+                      <span>
+                        {seciliSes.dosya
+                          ? boyutBicimle(seciliSes.dosya.size)
+                          : "Örnek kayıt"}
+                      </span>
                     </p>
                   </div>
                 </div>
@@ -332,15 +348,25 @@ export function KarsilamaSayfasi() {
                   dalga={seciliSes.dalga}
                   sureSn={seciliSes.sureSn}
                   yukseklik={124}
-                  etiket={`${seciliSes.dosya.name} ses dalgası`}
+                  etiket={`${seciliSes.ad} ses dalgası`}
                 />
               </div>
 
               {/* İsteğe bağlı kullanıcı kontrolünde ses oynatma (otomatik çalmaz) */}
-              <SesOnizlemeOynatici
-                dosya={seciliSes.dosya}
-                varsayilanSureSn={seciliSes.sureSn}
-              />
+              {seciliSes.dosya ? (
+                <SesOnizlemeOynatici
+                  dosya={seciliSes.dosya}
+                  varsayilanSureSn={seciliSes.sureSn}
+                />
+              ) : (
+                <p
+                  data-testid="ornek-onizleme-notu"
+                  className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg-elevated)]/55 px-3 py-2 text-xs text-[var(--studio-fg-muted)]"
+                >
+                  Örnek kayıt sunucudan okunur; yukarıdaki dalga temsilîdir. Gerçek dalga
+                  ve çalma, analiz bitince sonuç ekranında açılır.
+                </p>
+              )}
 
               {/* Ana eylem ve örnek kayıt geçişi */}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -382,20 +408,43 @@ export function KarsilamaSayfasi() {
                   <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--studio-fg-muted)]">
                     Örnek Kayıt Seçin
                   </p>
+                  {ornekSorgu.isLoading && (
+                    <p className="text-xs text-[var(--studio-fg-muted)]">
+                      Örnek kayıtlar yükleniyor...
+                    </p>
+                  )}
+                  {ornekSorgu.isError && (
+                    <p role="alert" className="text-xs text-[var(--studio-danger)]">
+                      Örnek kayıtlar alınamadı. Yine de kendi ses dosyanızı yükleyebilirsiniz.
+                    </p>
+                  )}
+                  {ornekSorgu.data && ornekSorgu.data.length === 0 && (
+                    <p
+                      data-testid="ornek-bos"
+                      className="text-xs text-[var(--studio-fg-muted)]"
+                    >
+                      Bu sunucuda örnek kayıt tanımlı değil.
+                    </p>
+                  )}
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {ORNEK_KAYITLAR.map((ornek) => (
+                    {(ornekSorgu.data ?? []).map((ornek) => (
                       <button
-                        key={ornek.id}
+                        key={ornek.kimlik}
                         type="button"
-                        onClick={() => ornekYukle(ornek)}
-                        data-testid={`ornek-${ornek.id}`}
+                        onClick={() => ornekSec(ornek)}
+                        data-testid={`ornek-${ornek.kimlik}`}
                         className="flex flex-col items-start rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg-elevated)]/65 p-3 text-left transition-colors hover:border-[var(--studio-border-strong)]"
                       >
-                        <span className="text-sm font-semibold text-[var(--studio-fg)]">
-                          {ornek.baslik}
+                        <span className="w-full truncate text-sm font-semibold text-[var(--studio-fg)]">
+                          {ornek.ad}
                         </span>
-                        <span className="mt-0.5 text-xs text-[var(--studio-fg-muted)]">
-                          {ornek.aciklama}
+                        <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--studio-fg-muted)]">
+                          <span className="font-mono-tabular">
+                            {sureBicimle(ornek.sure_sn)}
+                          </span>
+                          {ornek.referansli && (
+                            <Badge variant="success">Referanslı</Badge>
+                          )}
                         </span>
                       </button>
                     ))}

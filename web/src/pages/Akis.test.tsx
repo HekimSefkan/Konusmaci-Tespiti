@@ -64,7 +64,8 @@ describe("Stüdyo iskelet akışı", () => {
     render(<App />);
 
     await user.click(screen.getByTestId("ornek-kayit-baglantisi"));
-    await user.click(screen.getByTestId("ornek-ornek-sldwj"));
+    // Örnek kayıt listesi GET /api/ornekler ile gelir
+    await user.click(await screen.findByTestId("ornek-sldwj_000.0-090.0"));
 
     expect(screen.getByTestId("secili-dosya-adi")).toHaveTextContent(
       "sldwj_000.0-090.0.wav"

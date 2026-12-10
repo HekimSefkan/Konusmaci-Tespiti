@@ -1,6 +1,6 @@
 # AGENTS.md — Konuşmacı Tespiti
 
-Bu dosya, repoda çalışan tüm yapay zekâ araçları (Antigravity, Claude Code, GitHub Copilot ve diğer kodlama ajanları) için ortak kuralları ve alan sınırlarını tanımlar.
+Bu dosya, repoda çalışan tüm yapay zekâ araçları (Claude Code, GitHub Copilot ve diğer kodlama ajanları) için ortak kuralları ve alan sınırlarını tanımlar.
 
 ## Proje Özeti
 **Konuşmacı Tespiti (Speaker Diarization)**, çoklu konuşmacı içeren ses kayıtlarında *"Kim, ne zaman konuştu?"* sorusunu yanıtlayan sistemdir.
@@ -12,7 +12,7 @@ Her araç yalnızca kendi sorumluluk alanında değişiklik yapar; diğer alanla
 
 | Alan | Sorumlu Araç | Kapsam |
 |---|---|---|
-| `web/` | **Antigravity** | Vite + React + TypeScript arayüzü, `web/TASARIM.md`, MSW sahte API, Vitest ve Playwright testleri |
+| `web/` | **Claude Code** ve **Copilot** | Vite + React + TypeScript arayüzü, `web/TASARIM.md`, MSW sahte API, Vitest ve Playwright testleri |
 | `src/`, `tests/`, `notebooks/`, `app.py`, `docs/` | **Claude Code** ve **Copilot** | Python ses/ML hattı, API sunucusu, Python testleri, defterler ve teknik belgeler |
 | `AGENTS.md` | Ortak | Tüm ajanlar için proje kuralları (yalnızca açık görevle güncellenir) |
 

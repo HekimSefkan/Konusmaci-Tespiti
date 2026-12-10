@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   ORNEK_ABJXC,
+  ORNEK_KIMLIK_DESENI,
+  ORNEK_LISTESI,
+  ornekTanimiBul,
   ORNEK_LUVFZ,
   ORNEK_PANEL_30DK,
   ORNEK_SLDWJ,
@@ -34,5 +37,22 @@ describe("Sahte analiz sonuçları (data/sample RTTM ve 30 dk panel)", () => {
     expect(ORNEK_PANEL_30DK.ozet.degisim_sayisi).toBe(400);
     expect(ORNEK_PANEL_30DK.degisimler).toHaveLength(400);
     expect(ORNEK_PANEL_30DK.dalga.noktalar).toHaveLength(2000);
+  });
+
+  it("örnek listesi API sözleşmesine uyar ve her kimlik bir sonuca çözülür", () => {
+    expect(ORNEK_LISTESI).toHaveLength(4);
+    for (const ornek of ORNEK_LISTESI) {
+      expect(ornek.kimlik).toMatch(ORNEK_KIMLIK_DESENI);
+      expect(ornek.sure_sn).toBeGreaterThan(0);
+      expect(ornekTanimiBul(ornek.kimlik)?.sonuc.sure_sn).toBe(ornek.sure_sn);
+    }
+    expect(ORNEK_LISTESI.filter((o) => !o.referansli)).toHaveLength(1);
+    expect(ornekTanimiBul("../etc/passwd")).toBeNull();
+  });
+
+  it("özet cümlesi gerçek sunucunun biçimindedir", () => {
+    expect(ORNEK_ABJXC.ozet.cumle).toMatch(/^Kayıtta tek kişi konuşuyor/);
+    expect(ORNEK_SLDWJ.ozet.cumle).toMatch(/^Kayıtta 3 kişi konuşuyor\./);
+    expect(ORNEK_PANEL_30DK.ozet.cumle).toContain("400 kez değişiyor");
   });
 });

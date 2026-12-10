@@ -146,3 +146,177 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Sonuç ekranı                                                        */
+/* ------------------------------------------------------------------ */
+
+/* Konuşmacı küreleri: yumuşak, nefes alan küre. Hareket yalnızca transform/opacity. */
+.kure-hale {
+  position: absolute;
+  inset: -24%;
+  border-radius: 9999px;
+  opacity: 0.22;
+  filter: blur(16px);
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.kure-govde {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 32% 26%,
+    color-mix(in srgb, #ffffff 64%, var(--kure-renk)) 0%,
+    var(--kure-renk) 40%,
+    color-mix(in srgb, #000000 42%, var(--kure-renk)) 100%
+  );
+  box-shadow:
+    inset -9px -12px 24px rgba(0, 0, 0, 0.32),
+    inset 6px 8px 18px rgba(255, 255, 255, 0.2),
+    0 16px 34px -14px var(--kure-renk);
+}
+
+[data-theme="light"] .kure-govde {
+  box-shadow:
+    inset -9px -12px 24px rgba(0, 0, 0, 0.22),
+    inset 6px 8px 18px rgba(255, 255, 255, 0.35),
+    0 14px 28px -14px var(--kure-renk);
+}
+
+@keyframes kureNefes {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+.kure-nefes {
+  animation: kureNefes 5.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.kure-kart {
+  transition: opacity 0.45s ease;
+}
+
+.kure-kart[data-durum="sonuk"] {
+  opacity: 0.42;
+}
+
+.kure-kart[data-durum="aktif"] .kure-hale {
+  opacity: 0.8;
+}
+
+/* Oynat düğmesi: durağan haldeyken dışa yayılan yumuşak nabız (transform + opacity) */
+@keyframes oynatNabiz {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+.oynat-dugmesi {
+  isolation: isolate;
+}
+
+.oynat-nabiz::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  color: var(--studio-accent);
+  animation: oynatNabiz 2.6s ease-out infinite;
+  pointer-events: none;
+}
+
+/* Konuşma balonları */
+.balon {
+  background: color-mix(in srgb, var(--balon-renk) 13%, var(--studio-bg-elevated));
+  border: 1px solid color-mix(in srgb, var(--balon-renk) 34%, transparent);
+  cursor: pointer;
+  transition: transform 0.18s ease;
+  color: var(--studio-fg);
+}
+
+.balon:hover {
+  transform: translateY(-1px);
+}
+
+/* Vurgu halkası: box-shadow animasyonu yerine yalnızca opacity geçişi */
+.balon::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 1.5px var(--balon-renk),
+    0 8px 22px -8px var(--balon-renk);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.balon[data-aktif="1"]::before {
+  opacity: 1;
+}
+
+.balon-ilerleme {
+  position: absolute;
+  inset: 0;
+  background: var(--balon-renk);
+  opacity: 0.22;
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+}
+
+.akis-liste {
+  scrollbar-width: thin;
+  scrollbar-color: var(--studio-border-strong) transparent;
+}
+
+@keyframes katlanirAc {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.katlanir-ac {
+  animation: katlanirAc 0.28s ease-out;
+}
+
+/* Hareket tercihi: nefes, nabız ve geçişler kapanır; durum yine renkle belli olur */
+@media (prefers-reduced-motion: reduce) {
+  .kure-nefes,
+  .oynat-nabiz::after,
+  .katlanir-ac {
+    animation: none !important;
+  }
+
+  .kure-hale,
+  .kure-kart,
+  .balon,
+  .balon::before {
+    transition: none !important;
+  }
+
+  .balon:hover {
+    transform: none;
+  }
+}

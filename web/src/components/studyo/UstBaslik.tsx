@@ -17,6 +17,8 @@ export function UstBaslik() {
     enabled: oturumAcik,
     staleTime: 30_000,
     retry: 1,
+    // Modeller ısınırken (hazir=false) durum rozeti kendiliğinden güncellensin
+    refetchInterval: (sorgu) => (sorgu.state.data?.hazir === false ? 2000 : false),
   });
 
   const cihazEtiketi = saglikSorgu.data

@@ -27,6 +27,14 @@ export interface SaglikYaniti {
   sira: number;
 }
 
+/** GET /api/ornekler: sunucudaki örnek kayıtlar (KT_ORNEK_DIZIN) */
+export interface Ornek {
+  kimlik: string;
+  ad: string;
+  sure_sn: number;
+  referansli: boolean;
+}
+
 export interface AnalizBaslatYaniti {
   id: string;
   sira: number;
@@ -43,6 +51,11 @@ export interface SseSiraOlayi {
   konum: number;
 }
 
+/**
+ * Aşama sırası: [hazirlik: yalnızca modeller hazır değilken, işin en başında]
+ * → okuma → vad → oznitelik → kumeleme.
+ * kumeleme 0–0,9 arası kümelemeyi, 0,9–1,0 arası "Sonuç hazırlanıyor" adımını taşır.
+ */
 export interface SseAsamaOlayi {
   ad: IslemAsamaAdi;
   oran: number;

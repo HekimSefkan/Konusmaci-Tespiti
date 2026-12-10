@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Download, FileText, Info, Microscope } from "lucide-react";
+import { analizDisariUrl } from "@/api/istemci";
+import type { DisariBicim } from "@/api/sozlesme";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+interface AltBolumProps {
+  analizKimligi: string;
+}
+
+const INDIRME_SECENEKLERI: ReadonlyArray<{
+  bicim: DisariBicim;
+  ad: string;
+  aciklama: string;
+}> = [
+  { bicim: "rttm", ad: "RTTM", aciklama: "Standart konuşmacı etiket dosyası" },
+  { bicim: "csv", ad: "CSV", aciklama: "Tablo programlarında açılır" },
+  { bicim: "json", ad: "JSON", aciklama: "Tüm sonuç, yazılımlar için" },
+];
+
+/**
+ * Sonucun en altı: etiketlerin kimlik olmadığını söyleyen kısa not, katlanır
+ * "Ayrıntılar" ve "Teknik görünüm" alanları (şimdilik boş) ve İndir menüsü.
+ */
+export function AltBolum({ analizKimligi }: AltBolumProps) {
+  const [ayrintiAcik, setAyrintiAcik] = useState(false);
+  const [teknikAcik, setTeknikAcik] = useState(false);
+
+  return (
+    <section data-testid="alt-bolum" className="space-y-4">
+      <p
+        data-testid="kimlik-notu"
+        className="flex items-start gap-2.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg-elevated)]/55 px-4 py-3 text-sm text-[var(--studio-fg-muted)]"
+      >
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--studio-accent)]" />
+        <span>Etiketler kişinin kimliği değildir; sistem benzer sesleri gruplar.</span>
+      </p>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          data-testid="ayrintilar-dugmesi"
+          aria-expanded={ayrintiAcik}
+          aria-controls="ayrintilar-alani"
+          onClick={() => setAyrintiAcik((a) => !a)}
+        >
+          <FileText className="h-4 w-4" />
+          <span>Ayrıntıları göster</span>
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 transition-transform duration-200",
+              ayrintiAcik && "rotate-180"
+            )}
+          />
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          data-testid="teknik-dugmesi"
+          aria-expanded={teknikAcik}
+          aria-controls="teknik-alani"
+          onClick={() => setTeknikAcik((a) => !a)}
+        >
+          <Microscope className="h-4 w-4" />
+          <span>Teknik görünüm</span>
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 transition-transform duration-200",
+              teknikAcik && "rotate-180"
+            )}
+          />
+        </Button>
+
+        <IndirMenusu analizKimligi={analizKimligi} />
+      </div>
+
+      {/* Katlanır alanlar: kimlikler kapalıyken de DOM'da durur (hidden) */}
+      <div
+        id="ayrintilar-alani"
+        data-testid="ayrintilar-alani"
+        role="region"
+        aria-label="Ayrıntılar"
+        hidden={!ayrintiAcik}
+      >
+        {ayrintiAcik && <KatlanirAlanGovdesi baslik="Ayrıntılar" />}
+      </div>
+
+      <div
+        id="teknik-alani"
+        data-testid="teknik-alani"
+        role="region"
+        aria-label="Teknik görünüm"
+        hidden={!teknikAcik}
+      >
+        {teknikAcik && <KatlanirAlanGovdesi baslik="Teknik görünüm" />}
+      </div>
+    </section>
+  );
+}
+
+function KatlanirAlanGovdesi({ baslik }: { baslik: string }) {
+  return (
+    <div className="katlanir-ac rounded-2xl border border-dashed border-[var(--studio-border-strong)] bg-[var(--studio-bg-elevated)]/40 px-5 py-8 text-center text-sm text-[var(--studio-fg-subtle)]">
+      <span className="sr-only">{baslik}: </span>
+      Bu alan bir sonraki sürümde doldurulacak.
+    </div>
+  );
+}
+
+function IndirMenusu({ analizKimligi }: { analizKimligi: string }) {
+  const [acik, setAcik] = useState(false);
+  const kokRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!acik) return undefined;
+    const disTikla = (olay: PointerEvent) => {
+      if (!kokRef.current?.contains(olay.target as Node)) setAcik(false);
+    };
+    const kacisTusu = (olay: KeyboardEvent) => {
+      if (olay.key === "Escape") setAcik(false);
+    };
+    document.addEventListener("pointerdown", disTikla);
+    document.addEventListener("keydown", kacisTusu);
+    return () => {
+      document.removeEventListener("pointerdown", disTikla);
+      document.removeEventListener("keydown", kacisTusu);
+    };
+  }, [acik]);
+
+  return (
+    <div ref={kokRef} className="relative">
+      <Button
+        type="button"
+        data-testid="indir-dugmesi"
+        aria-haspopup="menu"
+        aria-expanded={acik}
+        onClick={() => setAcik((a) => !a)}
+      >
+        <Download className="h-4 w-4" />
+        <span>İndir</span>
+        <ChevronDown
+          className={cn("h-4 w-4 transition-transform duration-200", acik && "rotate-180")}
+        />
+      </Button>
+
+      {acik && (
+        <div
+          role="menu"
+          data-testid="indir-menusu"
+          className="glass-card absolute left-0 top-full z-30 mt-2 w-64 overflow-hidden rounded-xl p-1.5"
+        >
+          {INDIRME_SECENEKLERI.map((secenek) => (
+            <a
+              key={secenek.bicim}
+              role="menuitem"
+              data-testid={`indir-${secenek.bicim}`}
+              href={analizDisariUrl(analizKimligi, secenek.bicim)}
+              download
+              onClick={() => setAcik(false)}
+              className="flex flex-col rounded-lg px-3 py-2 transition-colors hover:bg-[var(--studio-accent)]/10 focus-visible:bg-[var(--studio-accent)]/10"
+            >
+              <span className="text-sm font-semibold text-[var(--studio-fg)]">
+                {secenek.ad}
+              </span>
+              <span className="text-xs text-[var(--studio-fg-muted)]">
+                {secenek.aciklama}
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

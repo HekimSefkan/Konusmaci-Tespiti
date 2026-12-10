@@ -47,25 +47,33 @@ Object.defineProperty(window, "scrollTo", {
   writable: true,
   value: vi.fn(),
 });
-// jsdom içinde canvas 2d bağlamını hafifçe taklit et
-HTMLCanvasElement.prototype.getContext = vi.fn().mockImplementation(() => ({
-  setTransform: vi.fn(),
-  clearRect: vi.fn(),
-  fillRect: vi.fn(),
-  strokeRect: vi.fn(),
-  beginPath: vi.fn(),
-  moveTo: vi.fn(),
-  lineTo: vi.fn(),
-  stroke: vi.fn(),
-  fill: vi.fn(),
-  roundRect: vi.fn(),
-  fillText: vi.fn(),
-  createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
-  globalAlpha: 1,
-  fillStyle: "",
-  strokeStyle: "",
-  lineWidth: 1,
-  font: "",
-  textAlign: "left",
-  textBaseline: "top",
-}));
+// jsdom içinde canvas 2d bağlamını hafifçe taklit et: bilinmeyen her çizim yöntemi boş işlev olur
+HTMLCanvasElement.prototype.getContext = vi.fn().mockImplementation(() => {
+  const ozellikler: Record<string | symbol, unknown> = {
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    globalAlpha: 1,
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineCap: "butt",
+    font: "",
+    textAlign: "left",
+    textBaseline: "top",
+  };
+  return new Proxy(ozellikler, {
+    get(hedef, ad) {
+      if (!(ad in hedef)) hedef[ad] = () => {};
+      return hedef[ad];
+    },
+    set(hedef, ad, deger) {
+      hedef[ad] = deger;
+      return true;
+    },
+  });
+});
+
+// jsdom ses öğesinin yükleme/oynatma yöntemlerini uygulamaz; sessizce yut
+HTMLMediaElement.prototype.load = vi.fn();
+HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
+HTMLMediaElement.prototype.pause = vi.fn();

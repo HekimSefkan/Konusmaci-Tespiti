@@ -3,6 +3,7 @@ import type {
   GommeNoktasi,
   KonusmaciBilgisi,
   KonusmaciDegisimi,
+  Ornek,
   Segment,
   Sonuc,
 } from "@/api/sozlesme";
@@ -227,6 +228,34 @@ function rttmMetniUret(dosyaKoku: string, segmentler: Segment[]): string {
     .join("\n");
 }
 
+/** src/arayuz.py::_sure_yaz ile aynı biçim: 59,4 sn / 12 dk 05 sn */
+function sureYaz(sn: number): string {
+  if (sn < 60) return `${sn.toFixed(1).replace(".", ",")} sn`;
+  const toplam = Math.round(sn);
+  const dk = Math.floor(toplam / 60);
+  const kalan = toplam % 60;
+  return `${dk} dk ${String(kalan).padStart(2, "0")} sn`;
+}
+
+/** src/arayuz.py::ozet_cumlesi ile aynı Türkçe cümle kalıbı (gerçek API'nin özeti) */
+function ozetCumlesiUret(
+  konusmacilar: KonusmaciBilgisi[],
+  degisimSayisi: number
+): string {
+  if (konusmacilar.length === 0) return "Kayıtta konuşma bulunamadı.";
+  const ilk = konusmacilar[0];
+  if (konusmacilar.length === 1) {
+    return `Kayıtta tek kişi konuşuyor (${ilk.ad}, ${sureYaz(
+      ilk.toplam_sn
+    )}); konuşmacı değişimi yok.`;
+  }
+  const yuzde = `%${(ilk.pay * 100).toFixed(1).replace(".", ",")}`;
+  return (
+    `Kayıtta ${konusmacilar.length} kişi konuşuyor. En çok ${ilk.ad} konuşuyor ` +
+    `(${yuzde} pay, ${sureYaz(ilk.toplam_sn)}). Konuşmacı ${degisimSayisi} kez değişiyor.`
+  );
+}
+
 function rttmSonucOlustur(ayar: {
   id: string;
   dosya_adi: string;
@@ -252,7 +281,7 @@ function rttmSonucOlustur(ayar: {
     sure_sn: ayar.sure_sn,
     islem_sn: ayar.islem_sn,
     ozet: {
-      cumle: `${konusmacilar.length} farklı konuşmacı ve ${degisimler.length} konuşmacı değişimi tespit edildi.`,
+      cumle: ozetCumlesiUret(konusmacilar, degisimler.length),
       konusmaci_sayisi: konusmacilar.length,
       degisim_sayisi: degisimler.length,
     },
@@ -325,13 +354,8 @@ function otuzDakikalikSonucUret(): Sonuc {
   });
 }
 
-export interface OrnekKayitTanimi {
-  id: string;
-  baslik: string;
-  aciklama: string;
-  dosyaAdi: string;
-  konusmaciSayisi: number;
-  sureSn: number;
+export interface OrnekTanimi extends Ornek {
+  /** Önceden hesaplanmış sahte sonuç (analiz sonuç kimliği `sonuc.id`) */
   sonuc: Sonuc;
 }
 
@@ -393,44 +417,51 @@ export const ORNEK_ABJXC = rttmSonucOlustur({
 
 export const ORNEK_PANEL_30DK = otuzDakikalikSonucUret();
 
-export const ORNEK_KAYITLAR: readonly OrnekKayitTanimi[] = [
+/**
+ * GET /api/ornekler yanıtının kaynağı. `kimlik` uzantısız dosya adıdır
+ * ([A-Za-z0-9_.-]+); `ad` sunucudaki dosya adıdır. `referansli`, data/sample
+ * altında aynı adla RTTM bulunduğunu gösterir (metrikler dolar).
+ */
+export const ORNEK_TANIMLARI: readonly OrnekTanimi[] = [
   {
-    id: ORNEK_SLDWJ.id,
-    baslik: "3 Konuşmacılı Söyleşi (sldwj)",
-    aciklama: "90 saniye · Dengeli diyalog ve net konuşmacı geçişleri",
-    dosyaAdi: ORNEK_SLDWJ.dosya_adi,
-    konusmaciSayisi: 3,
-    sureSn: 90,
+    kimlik: "sldwj_000.0-090.0",
+    ad: ORNEK_SLDWJ.dosya_adi,
+    sure_sn: ORNEK_SLDWJ.sure_sn,
+    referansli: true,
     sonuc: ORNEK_SLDWJ,
   },
   {
-    id: ORNEK_LUVFZ.id,
-    baslik: "7 Konuşmacılı Tartışma (luvfz)",
-    aciklama: "90 saniye · Çoklu katılımcı ve hızlı söz devirleri",
-    dosyaAdi: ORNEK_LUVFZ.dosya_adi,
-    konusmaciSayisi: 7,
-    sureSn: 90,
+    kimlik: "luvfz_113.0-203.0",
+    ad: ORNEK_LUVFZ.dosya_adi,
+    sure_sn: ORNEK_LUVFZ.sure_sn,
+    referansli: true,
     sonuc: ORNEK_LUVFZ,
   },
   {
-    id: ORNEK_ABJXC.id,
-    baslik: "Tek Konuşmacılı Monolog (abjxc)",
-    aciklama: "65 saniye · Tekil konuşmacı doğrulama kaydı",
-    dosyaAdi: ORNEK_ABJXC.dosya_adi,
-    konusmaciSayisi: 1,
-    sureSn: 65,
+    kimlik: "abjxc_tam",
+    ad: ORNEK_ABJXC.dosya_adi,
+    sure_sn: ORNEK_ABJXC.sure_sn,
+    referansli: true,
     sonuc: ORNEK_ABJXC,
   },
   {
-    id: ORNEK_PANEL_30DK.id,
-    baslik: "30 Dakikalık Büyük Panel (Sentetik)",
-    aciklama: "1800 saniye · 8 konuşmacı · 400 değişim",
-    dosyaAdi: ORNEK_PANEL_30DK.dosya_adi,
-    konusmaciSayisi: 8,
-    sureSn: 1800,
+    kimlik: "panel_toplanti_30dk",
+    ad: ORNEK_PANEL_30DK.dosya_adi,
+    sure_sn: ORNEK_PANEL_30DK.sure_sn,
+    referansli: false,
     sonuc: ORNEK_PANEL_30DK,
   },
 ] as const;
+
+export const ORNEK_LISTESI: readonly Ornek[] = ORNEK_TANIMLARI.map(
+  ({ kimlik, ad, sure_sn, referansli }) => ({ kimlik, ad, sure_sn, referansli })
+);
+
+export const ORNEK_KIMLIK_DESENI = /^[A-Za-z0-9_.-]+$/;
+
+export function ornekTanimiBul(kimlik: string): OrnekTanimi | null {
+  return ORNEK_TANIMLARI.find((o) => o.kimlik === kimlik) ?? null;
+}
 
 export function dosyaAdindanOrnekSonucSec(dosyaAdi: string): Sonuc {
   const kucuk = dosyaAdi.toLowerCase();
