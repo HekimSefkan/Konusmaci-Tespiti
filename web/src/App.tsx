@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
@@ -6,9 +7,19 @@ import { UstBaslik } from "@/components/studyo/UstBaslik";
 import { OturumSaglayici, useOturum } from "@/context/OturumContext";
 import { TemaSaglayici } from "@/context/TemaContext";
 import { IlerlemeSayfasi } from "@/pages/IlerlemeSayfasi";
-import { KarsilamaSayfasi } from "@/pages/KarsilamaSayfasi";
 import { KilitSayfasi } from "@/pages/KilitSayfasi";
-import { SonucSayfasi } from "@/pages/SonucSayfasi";
+
+const KarsilamaSayfasi = lazy(() =>
+  import("@/pages/KarsilamaSayfasi").then((modul) => ({ default: modul.KarsilamaSayfasi }))
+);
+const SonucSayfasi = lazy(() =>
+  import("@/pages/SonucSayfasi").then((modul) => ({ default: modul.SonucSayfasi }))
+);
+const NasilCalisirSayfasi = lazy(() =>
+  import("@/pages/NasilCalisirSayfasi").then((modul) => ({
+    default: modul.NasilCalisirSayfasi,
+  }))
+);
 
 const sorguIstemcisi = new QueryClient({
   defaultOptions: {
@@ -30,12 +41,21 @@ export function UygulamaIcerigi() {
       {!oturumAcik ? (
         <KilitSayfasi />
       ) : (
-        <Routes>
-          <Route path="/" element={<KarsilamaSayfasi />} />
-          <Route path="/analiz/:id/ilerleme" element={<IlerlemeSayfasi />} />
-          <Route path="/analiz/:id" element={<SonucSayfasi />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense
+          fallback={
+            <main className="mx-auto max-w-6xl px-4 py-16 text-[var(--studio-fg-muted)]">
+              Sayfa hazırlanıyor…
+            </main>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<KarsilamaSayfasi />} />
+            <Route path="/nasil-calisir" element={<NasilCalisirSayfasi />} />
+            <Route path="/analiz/:id/ilerleme" element={<IlerlemeSayfasi />} />
+            <Route path="/analiz/:id" element={<SonucSayfasi />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       )}
     </div>
   );

@@ -285,6 +285,11 @@ function SonucSahnesi({
               renkBul={renkBul}
               aktifIndeks={aktifIndeks}
               onSonucGuncelle={onSonucGuncelle}
+              onPencereDinle={(bas, bit) => {
+                if (!motor) return;
+                setDinlenenKod(null);
+                void motor.parcayiCal(bas, bit);
+              }}
             />
           </motion.div>
         </>

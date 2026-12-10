@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { ChevronDown, Download, FileText, Info, Microscope } from "lucide-react";
 import { analizDisariUrl } from "@/api/istemci";
 import type { DisariBicim, Sonuc } from "@/api/sozlesme";
@@ -14,7 +14,14 @@ interface AltBolumProps {
   renkBul: (kod: string) => string;
   aktifIndeks: number;
   onSonucGuncelle: (sonuc: Sonuc) => void;
+  onPencereDinle: (bas: number, bit: number) => void;
 }
+
+const TeknikGorunum = lazy(() =>
+  import("@/components/teknik/TeknikGorunum").then((modul) => ({
+    default: modul.TeknikGorunum,
+  }))
+);
 
 const INDIRME_SECENEKLERI: ReadonlyArray<{
   bicim: DisariBicim;
@@ -26,10 +33,7 @@ const INDIRME_SECENEKLERI: ReadonlyArray<{
   { bicim: "json", ad: "JSON", aciklama: "Tüm sonuç, yazılımlar için" },
 ];
 
-/**
- * Sonucun en altı: etiketlerin kimlik olmadığını söyleyen kısa not, katlanır
- * "Ayrıntılar" ve "Teknik görünüm" alanları (şimdilik boş) ve İndir menüsü.
- */
+/** Sonuç ekranının kimlik notu, ayrıntı ve teknik katmanları ile dışa aktarma menüsü. */
 export function AltBolum({
   analizKimligi,
   sonuc,
@@ -37,6 +41,7 @@ export function AltBolum({
   renkBul,
   aktifIndeks,
   onSonucGuncelle,
+  onPencereDinle,
 }: AltBolumProps) {
   const [ayrintiAcik, setAyrintiAcik] = useState(false);
   const [teknikAcik, setTeknikAcik] = useState(false);
@@ -119,18 +124,19 @@ export function AltBolum({
         aria-label="Teknik görünüm"
         hidden={!teknikAcik}
       >
-        {teknikAcik && <KatlanirAlanGovdesi baslik="Teknik görünüm" />}
+        {teknikAcik && (
+          <Suspense
+            fallback={
+              <p role="status" className="p-5 text-sm text-[var(--studio-fg-muted)]">
+                Teknik görünüm hazırlanıyor…
+              </p>
+            }
+          >
+            <TeknikGorunum sonuc={sonuc} onPencereDinle={onPencereDinle} />
+          </Suspense>
+        )}
       </div>
     </section>
-  );
-}
-
-function KatlanirAlanGovdesi({ baslik }: { baslik: string }) {
-  return (
-    <div className="katlanir-ac rounded-2xl border border-dashed border-[var(--studio-border-strong)] bg-[var(--studio-bg-elevated)]/40 px-5 py-8 text-center text-sm text-[var(--studio-fg-subtle)]">
-      <span className="sr-only">{baslik}: </span>
-      Bu alan bir sonraki sürümde doldurulacak.
-    </div>
   );
 }
 
