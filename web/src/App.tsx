@@ -8,7 +8,7 @@ import { TemaSaglayici } from "@/context/TemaContext";
 import { IlerlemeSayfasi } from "@/pages/IlerlemeSayfasi";
 import { KarsilamaSayfasi } from "@/pages/KarsilamaSayfasi";
 import { KilitSayfasi } from "@/pages/KilitSayfasi";
-import { SonucYerTutucuSayfasi } from "@/pages/SonucYerTutucuSayfasi";
+import { SonucSayfasi } from "@/pages/SonucSayfasi";
 
 const sorguIstemcisi = new QueryClient({
   defaultOptions: {
@@ -33,7 +33,7 @@ export function UygulamaIcerigi() {
         <Routes>
           <Route path="/" element={<KarsilamaSayfasi />} />
           <Route path="/analiz/:id/ilerleme" element={<IlerlemeSayfasi />} />
-          <Route path="/analiz/:id" element={<SonucYerTutucuSayfasi />} />
+          <Route path="/analiz/:id" element={<SonucSayfasi />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}
