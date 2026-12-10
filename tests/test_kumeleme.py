@@ -1,4 +1,6 @@
 """src/kumeleme.py testleri (rastgele sentetik vektörler)."""
+import time
+
 import numpy as np
 import pytest
 
@@ -14,6 +16,49 @@ def _iki_kume(n=20, d=26, tohum=0):
     A = merkez_a + r.normal(scale=0.05, size=(n, d))
     B = merkez_b + r.normal(scale=0.05, size=(n, d))
     return np.vstack([A, B]).astype(np.float32)
+
+
+def _agirlikli_baglanti_eski(X, agirliklar):
+    X = np.asarray(X, dtype=np.float32)
+    agirliklar = np.asarray(agirliklar, dtype=np.int64)
+    n = len(X)
+    Xn = X / np.maximum(np.linalg.norm(X, axis=1, keepdims=True), 1e-12)
+    uzakliklar = np.clip(1.0 - Xn @ Xn.T, 0.0, 2.0).astype(np.float32, copy=False)
+    uzakliklar = (uzakliklar + uzakliklar.T) / 2
+    np.fill_diagonal(uzakliklar, 0.0)
+
+    etkin = np.ones(n, dtype=bool)
+    dugum = np.arange(n, dtype=np.int64)
+    sayilar = np.ones(n, dtype=np.int64)
+    Z = np.zeros((n - 1, 4), dtype=np.float64)
+    kalan = n
+    zincir = []
+    birlesme = 0
+    while kalan > 1:
+        if not zincir:
+            zincir.append(int(np.flatnonzero(etkin)[0]))
+        a = zincir[-1]
+        adaylar = np.flatnonzero(etkin)
+        adaylar = adaylar[adaylar != a]
+        b = int(adaylar[np.argmin(uzakliklar[a, adaylar])])
+        if len(zincir) > 1 and b == zincir[-2]:
+            agirlik_a, agirlik_b = int(agirliklar[a]), int(agirliklar[b])
+            yeni_sayi = int(sayilar[a] + sayilar[b])
+            Z[birlesme] = (dugum[a], dugum[b], uzakliklar[a, b], yeni_sayi)
+            for c in np.flatnonzero(etkin):
+                if c != a and c != b:
+                    d = (agirlik_a * uzakliklar[a, c] + agirlik_b * uzakliklar[b, c]) / yeni_sayi
+                    uzakliklar[a, c] = uzakliklar[c, a] = d
+            etkin[b] = False
+            agirliklar[a] = yeni_sayi
+            sayilar[a] = yeni_sayi
+            dugum[a] = n + birlesme
+            kalan -= 1
+            birlesme += 1
+            zincir.clear()
+        else:
+            zincir.append(b)
+    return Z
 
 
 def test_iki_belirgin_kume_esikle():
@@ -99,6 +144,40 @@ def test_agirlikli_baglanti_pencere_sayisiyla_uyumludur():
     assert agirlikli_etiket[0] != agirlikli_etiket[2]
     assert len(set(tek_tek_etiket[:5])) == len(set(agirlikli_etiket[:2]))
     assert tek_tek_etiket[0] != tek_tek_etiket[-1]
+
+
+def test_vektor_baglanti_eski_donguyle_ayni_agaci_verir():
+    merkezler = np.array([
+        [1.0, 0.0, 0.0],
+        [0.8, 0.6, 0.0],
+        [0.0, 1.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, -1.0, 0.0],
+    ], dtype=np.float32)
+    agirliklar = np.array([4, 1, 3, 2, 1])
+
+    beklenen = _agirlikli_baglanti_eski(merkezler.copy(), agirliklar.copy())
+    gercek = kumeleme._agirlikli_baglanti(merkezler, agirliklar)
+
+    np.testing.assert_array_equal(gercek, beklenen)
+
+
+def test_on_bin_pencerede_orneklemeli_kumeleme_bes_kumeyi_hizli_bulur(monkeypatch):
+    rng = np.random.default_rng(42)
+    merkezler = np.eye(8, dtype=np.float32)[:5]
+    X = np.vstack([
+        merkezler[i] + rng.normal(scale=0.01, size=(2000, 8))
+        for i in range(5)
+    ]).astype(np.float32)
+    monkeypatch.setattr(kumeleme, "PARCACIK_EN_COK_PENCERE", 1)
+
+    baslangic = time.perf_counter()
+    etiketler = kumeleme.kumele(X, esik=0.2)
+    gecen_saniye = time.perf_counter() - baslangic
+
+    assert len(np.unique(etiketler)) == 5
+    assert all(len(np.unique(etiketler[i * 2000:(i + 1) * 2000])) == 1 for i in range(5))
+    assert gecen_saniye < 60
 
 
 def test_tahmini_uzaklik_bellegi_asinca_anlasilir_hata(monkeypatch):

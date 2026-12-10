@@ -10,6 +10,7 @@ VARSAYILAN_ESIK = varsayilanlar.esik("ecapa")
 
 _EPS = 1e-12
 IKI_ASAMA_ESIK = 4000
+IKI_ASAMA_ORNEK_SINIRI = 3000
 PARCACIK_EN_COK_PENCERE = 32
 PARCACIK_MIN_BENZERLIK = 0.90
 AHC_BELLEK_LIMITI_BAYT = 1024 ** 3
@@ -75,9 +76,18 @@ def _kumele(
 
     from scipy.cluster.hierarchy import fcluster
 
+    parcacik_merkezleri = pencere_parcacik = agirliklar = secili_parcaciklar = None
     if n > IKI_ASAMA_ESIK:
-        merkezler, pencere_parcacik, agirliklar = _parcacik_merkezleri(X)
-        Z = _agirlikli_baglanti(merkezler, agirliklar)
+        parcacik_merkezleri, pencere_parcacik, agirliklar = _parcacik_merkezleri(X)
+        if len(parcacik_merkezleri) > IKI_ASAMA_ORNEK_SINIRI:
+            secili_parcaciklar = np.linspace(
+                0, len(parcacik_merkezleri) - 1, IKI_ASAMA_ORNEK_SINIRI, dtype=np.intp
+            )
+            Z = _agirlikli_baglanti(
+                parcacik_merkezleri[secili_parcaciklar], agirliklar[secili_parcaciklar]
+            )
+        else:
+            Z = _agirlikli_baglanti(parcacik_merkezleri, agirliklar)
     else:
         Z = _baglanti(X)
     if konusmaci_sayisi is not None:
@@ -85,12 +95,30 @@ def _kumele(
     else:
         t = VARSAYILAN_ESIK if esik is None else esik
         etiketler = fcluster(Z, t=t, criterion="distance")
-        if n > IKI_ASAMA_ESIK:
+    if n > IKI_ASAMA_ESIK:
+        if secili_parcaciklar is None:
             etiketler = etiketler[pencere_parcacik]
-        if min_destek_pencere:
-            etiketler = _destek_kumelerini_birlestir(X, etiketler, min_destek_pencere, t)
-    if konusmaci_sayisi is not None and n > IKI_ASAMA_ESIK:
-        etiketler = etiketler[pencere_parcacik]
+        else:
+            secili_etiketler = etiketler
+            kumeler, parca_kume = np.unique(secili_etiketler, return_inverse=True)
+            kum_merkezleri = np.zeros((len(kumeler), X.shape[1]), dtype=np.float32)
+            secili_agirliklar = agirliklar[secili_parcaciklar].astype(np.float32)
+            np.add.at(
+                kum_merkezleri,
+                parca_kume,
+                parcacik_merkezleri[secili_parcaciklar] * secili_agirliklar[:, None],
+            )
+            kum_merkezleri /= np.maximum(
+                np.linalg.norm(kum_merkezleri, axis=1, keepdims=True), _EPS
+            )
+            tum_merkezler = parcacik_merkezleri / np.maximum(
+                np.linalg.norm(parcacik_merkezleri, axis=1, keepdims=True), _EPS
+            )
+            en_yakin_kume = np.argmax(tum_merkezler @ kum_merkezleri.T, axis=1)
+            parcacik_etiketleri = kumeler[en_yakin_kume]
+            etiketler = parcacik_etiketleri[pencere_parcacik]
+    if min_destek_pencere:
+        etiketler = _destek_kumelerini_birlestir(X, etiketler, min_destek_pencere, t)
     return _yeniden_numarala(etiketler)
 
 
@@ -162,10 +190,10 @@ def _agirlikli_baglanti(X: np.ndarray, agirliklar: np.ndarray) -> np.ndarray:
             agirlik_a, agirlik_b = int(agirliklar[a]), int(agirliklar[b])
             yeni_sayi = int(sayilar[a] + sayilar[b])
             Z[birlesme] = (dugum[a], dugum[b], uzakliklar[a, b], yeni_sayi)
-            for c in np.flatnonzero(etkin):
-                if c != a and c != b:
-                    d = (agirlik_a * uzakliklar[a, c] + agirlik_b * uzakliklar[b, c]) / yeni_sayi
-                    uzakliklar[a, c] = uzakliklar[c, a] = d
+            idx = np.flatnonzero(etkin)
+            idx = idx[(idx != a) & (idx != b)]
+            d = (agirlik_a * uzakliklar[a, idx] + agirlik_b * uzakliklar[b, idx]) / yeni_sayi
+            uzakliklar[a, idx] = uzakliklar[idx, a] = d
             etkin[b] = False
             agirliklar[a] = yeni_sayi
             sayilar[a] = yeni_sayi
