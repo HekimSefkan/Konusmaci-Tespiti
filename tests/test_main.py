@@ -101,7 +101,7 @@ def test_esik_ve_konusmaci_sayisi_onceligi(sahte_hat, tmp_path):
 
 def test_maks_sure_secenegi_iletilir(sahte_hat, tmp_path):
     ana.main([str(tmp_path / "x.wav"), "-o", str(tmp_path / "x.rttm")])
-    assert sahte_hat["maks_sure_sn"] == 1800
+    assert sahte_hat["maks_sure_sn"] == 7200
     ana.main([str(tmp_path / "x.wav"), "-o", str(tmp_path / "x.rttm"), "--maks-sure", "60"])
     assert sahte_hat["maks_sure_sn"] == 60
     ana.main([str(tmp_path / "x.wav"), "-o", str(tmp_path / "x.rttm"), "--maks-sure", "0"])

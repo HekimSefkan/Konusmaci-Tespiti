@@ -83,6 +83,24 @@ def test_iki_asamali_kumeleme_ayni_iki_kumeyi_bulur(monkeypatch):
     assert np.array_equal(iki_asamali, tek_asamali)
 
 
+def test_agirlikli_baglanti_pencere_sayisiyla_uyumludur():
+    from scipy.cluster.hierarchy import fcluster, linkage
+    from scipy.spatial.distance import pdist
+
+    merkezler = np.array([[1.0, 0.0], [0.8, 0.6], [-1.0, 0.0]], dtype=np.float32)
+    agirliklar = np.array([4, 1, 1])
+    agirlikli = kumeleme._agirlikli_baglanti(merkezler, agirliklar)
+    yinelenen = np.repeat(merkezler, agirliklar, axis=0)
+    tek_tek = linkage(pdist(yinelenen, metric="cosine"), method="average")
+
+    agirlikli_etiket = fcluster(agirlikli, t=1.9, criterion="distance")
+    tek_tek_etiket = fcluster(tek_tek, t=1.9, criterion="distance")
+    assert agirlikli_etiket[0] == agirlikli_etiket[1]
+    assert agirlikli_etiket[0] != agirlikli_etiket[2]
+    assert len(set(tek_tek_etiket[:5])) == len(set(agirlikli_etiket[:2]))
+    assert tek_tek_etiket[0] != tek_tek_etiket[-1]
+
+
 def test_tahmini_uzaklik_bellegi_asinca_anlasilir_hata(monkeypatch):
     monkeypatch.setattr(kumeleme, "AHC_BELLEK_LIMITI_BAYT", 1)
 
