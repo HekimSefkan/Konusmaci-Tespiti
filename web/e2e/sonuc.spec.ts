@@ -132,11 +132,63 @@ test.describe("Sonuç ekranı", () => {
     expect(await page.getByTestId("segment-satiri").count()).toBeLessThan(40);
   });
 
-  test("hareket azaltma tercihinde sonuç yine eksiksiz görünür", async ({ browser }) => {
+  test("hareket azaltma tercihinde sonuç eksiksiz görünür ve animasyonlar durur", async ({
+    browser,
+  }) => {
     const baglam = await browser.newContext({ reducedMotion: "reduce" });
     const sayfa = await baglam.newPage();
     await girisYapVeSonucuAc(sayfa, "ornek-luvfz");
     await expect(sayfa.getByTestId(/^konusmaci-kuresi-/)).toHaveCount(7);
+
+    const animasyonlar = await sayfa.evaluate(() => {
+      const ad = (sec: string) => {
+        const el = document.querySelector(sec);
+        return el ? getComputedStyle(el).animationName : "yok";
+      };
+      return {
+        aurora: ad(".aurora-layer-a"),
+        nefes: ad(".kure-nefes"),
+        nabiz: getComputedStyle(document.querySelector('[data-testid="oynat-dugmesi"]')!, "::after")
+          .animationName,
+      };
+    });
+    expect(animasyonlar.aurora).toBe("none");
+    expect(["none", "yok"]).toContain(animasyonlar.nefes);
+    expect(animasyonlar.nabiz).toBe("none");
+    await baglam.close();
+  });
+
+  test("mobilde çok konuşmacı alt alta dizilmez, yana kaydırılır (7 kişi)", async ({
+    browser,
+  }) => {
+    const baglam = await browser.newContext({ viewport: { width: 375, height: 800 } });
+    const sayfa = await baglam.newPage();
+    await girisYapVeSonucuAc(sayfa, "ornek-luvfz");
+
+    const liste = sayfa.getByTestId("kureler-listesi");
+    await expect(sayfa.getByTestId(/^konusmaci-kuresi-/)).toHaveCount(7);
+    await expect(sayfa.getByTestId("kaydirma-ipucu")).toBeVisible();
+
+    const olcu = await liste.evaluate((el) => {
+      const kartlar = Array.from(el.querySelectorAll('[data-testid^="konusmaci-kuresi-"]'));
+      // Giriş animasyonu sırasında kartlar birkaç piksel kayık olabilir; aynı sıra = üst kenarlar yakın
+      const ustler = kartlar.map((k) => k.getBoundingClientRect().top);
+      return {
+        kaydirilabilir: el.scrollWidth > el.clientWidth + 8,
+        taskin: getComputedStyle(el).overflowX,
+        dikeyFark: Math.max(...ustler) - Math.min(...ustler),
+        sayfaTasmasi: document.documentElement.scrollWidth > window.innerWidth + 1,
+      };
+    });
+    expect(olcu.kaydirilabilir).toBe(true);
+    expect(olcu.taskin).toBe("auto");
+    expect(olcu.dikeyFark).toBeLessThan(40); // tek sıra (alt alta olsaydı yüzlerce piksel)
+    expect(olcu.sayfaTasmasi).toBe(false);
+
+    // Son küreye kadar kaydırılabilir
+    const son = sayfa.getByTestId(/^konusmaci-kuresi-/).last();
+    await son.scrollIntoViewIfNeeded();
+    await expect(son).toBeInViewport();
     await baglam.close();
   });
 });

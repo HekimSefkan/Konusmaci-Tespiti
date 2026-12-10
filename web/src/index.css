@@ -144,6 +144,12 @@
   *::before,
   *::after {
     scroll-behavior: auto !important;
+    /* Sakin görünüm: geçişler ve tekrarlayan animasyonlar anlık/tek seferlik olur */
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
   }
 }
 
@@ -279,6 +285,11 @@
   transform: scaleX(0);
   transform-origin: left center;
   pointer-events: none;
+}
+
+.kure-seridi {
+  scrollbar-width: thin;
+  scrollbar-color: var(--studio-border-strong) transparent;
 }
 
 .akis-liste {
