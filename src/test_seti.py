@@ -19,7 +19,7 @@ import subprocess
 import time
 import zipfile
 
-from . import bolme, toplu
+from . import bolme, cikti, degerlendirme, toplu, varsayilanlar
 from . import main as ana
 
 GRUPLAR = ("1", "2", "3-4", "5+")
@@ -279,6 +279,165 @@ def karsilastirma(dev_ozet: str | None, test_ozet: str, deneyler=("E2", "E4", "E
     return satirlar
 
 
+# ---------------------------------------------------------------------------
+# Yapılandırma deneyleri (Hafta 9): E4 ve seçilen E4+E8+E7
+# ---------------------------------------------------------------------------
+
+# Dev değerlendirme yarısı (108 kayıt) sonuçları: Drive Hafta9/deneyler/sonuclar.json; DER, JER ortalaması
+# ve mikro değişim F1. Seçim yalnızca eğitim yarısında yapıldı (docs/deneyler.md).
+DEV_YARISI = {
+    "E4": {"kayit_sayisi": 108, "der": 0.0637, "jer_ort": 0.1071, "mikro_f1": 0.636},
+    "E4+E8": {"kayit_sayisi": 108, "der": 0.0547, "jer_ort": 0.1120, "mikro_f1": 0.667},
+    "E4+E8+E7": {"kayit_sayisi": 108, "der": 0.0546, "jer_ort": 0.1106, "mikro_f1": 0.684},
+}
+KOSU_DOSYASI = "kosular.json"
+YAPILANDIRMA_ADLARI = ("E4", "E4+E8+E7")
+
+
+def yapilandirmalar() -> dict[str, dict]:
+    """Test setinde çalıştırılacak yapılandırmalar: {ad: ayar}. ECAPA + AHC; ayar anahtarları
+    silero_esik, min_sessizlik_ms, min_destek_pencere, sinir_iyilestirme ve esik (AHC eşiği).
+
+    "E4" Hafta 4'teki eski hat, ikincisi varsayilanlar.json'daki seçilen yapılandırmadır (varsayılan
+    olarak API ve komut satırı da bunu kullanır). Değerler varsayilanlar.json'dan okunur; test sonuçlarına
+    bakarak değiştirilmez.
+    """
+    esik = varsayilanlar.esik("ecapa")
+    secilen = varsayilanlar.hat()
+    return {ad: {**{a: h[a] for a in varsayilanlar.HAT_ALANLARI}, "esik": esik}
+            for ad, h in (("E4", varsayilanlar.hat(e4=True)), (secilen["ad"], secilen))}
+
+
+def ayar_ozeti(ayar: dict) -> str:
+    """Yapılandırmanın kararlı kısa özeti (aynı ayar ⇒ aynı özet); kosular.json'da karşılaştırılır."""
+    return hashlib.sha256(json.dumps(ayar, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def kosu_baslat(sonuc_dizin: str, ad: str, ayar: dict, kayit_sayisi: int, commit: str = "") -> dict:
+    """kosular.json'a yapılandırma çalıştırmasını işler; daha önce çalıştırıldıysa durumunu bildirir.
+
+    Test setinde her yapılandırma tek kez çalıştırılır. Dönüş {"durum", "mesaj", "onceki"}:
+    durum "yeni" (ilk kez), "devam" (yarım kalmış, kayıt başına checkpoint'ten sürer) ya da "tamam"
+    (daha önce tamamlanmış; mesaj uyarıdır, tamamlanmış kayıtlar yeniden hesaplanmaz).
+    Hata: ValueError (aynı ad başka ayarla, ya da aynı ayar başka adla çalıştırılmış: sonuçlar karışmasın).
+    """
+    yol = os.path.join(sonuc_dizin, KOSU_DOSYASI)
+    kosular = []
+    if os.path.isfile(yol):
+        with open(yol, encoding="utf-8") as f:
+            kosular = json.load(f)
+    ozet = ayar_ozeti(ayar)
+    for k in kosular:
+        if k["ad"] == ad and k["ayar_ozeti"] != ozet:
+            raise ValueError(f"{ad}: aynı ad daha önce başka ayarla çalıştırılmış ({k['ayar']}); test setinde ayar "
+                             "değiştirilmez. Yeni ayar için farklı bir ad ve boş sonuç klasörü kullanın.")
+        if k["ad"] != ad and k["ayar_ozeti"] == ozet:
+            raise ValueError(f"{ad}: aynı ayar daha önce '{k['ad']}' adıyla çalıştırılmış ({k.get('bitis') or k['baslangic']}).")
+    onceki = next((k for k in kosular if k["ad"] == ad), None)
+    simdi = time.strftime("%Y-%m-%dT%H:%M:%S")
+    if onceki is None:
+        kosular.append({"ad": ad, "ayar": ayar, "ayar_ozeti": ozet, "kayit_sayisi": kayit_sayisi, "durum": "basladi",
+                        "baslangic": simdi, "bitis": None, "commit": commit})
+        durum, mesaj = "yeni", f"{ad}: ilk çalıştırma."
+    elif onceki["durum"] == "tamam":
+        durum = "tamam"
+        mesaj = (f"UYARI: {ad} daha önce tamamlandı ({onceki['bitis']}, {onceki['kayit_sayisi']} kayıt, commit "
+                 f"{(onceki.get('commit') or '?')[:8]}). Test setinde her yapılandırma tek kez çalıştırılır; "
+                 "kaydı olan kayıtlar yeniden hesaplanmaz, yalnızca özet yeniden yazılır.")
+    else:
+        durum = "devam"
+        mesaj = f"{ad}: {onceki['baslangic']} tarihinde başlayıp yarım kalmış; checkpoint'ten devam ediliyor."
+    _json_yaz(yol, kosular)
+    return {"durum": durum, "mesaj": mesaj, "onceki": onceki}
+
+
+def kosu_bitir(sonuc_dizin: str, ad: str, tamam: bool) -> None:
+    """kosular.json'da çalıştırmayı tamamlandı olarak işaretler (tamam=False ise yarım kalır)."""
+    yol = os.path.join(sonuc_dizin, KOSU_DOSYASI)
+    with open(yol, encoding="utf-8") as f:
+        kosular = json.load(f)
+    for k in kosular:
+        if k["ad"] == ad and k["durum"] != "tamam" and tamam:
+            k["durum"], k["bitis"] = "tamam", time.strftime("%Y-%m-%dT%H:%M:%S")
+    _json_yaz(yol, kosular)
+
+
+def _json_yaz(yol: str, veri) -> None:
+    os.makedirs(os.path.dirname(yol) or ".", exist_ok=True)
+    gecici = yol + ".yaziliyor"
+    with open(gecici, "w", encoding="utf-8") as f:
+        json.dump(veri, f, ensure_ascii=False, indent=1)
+    os.replace(gecici, yol)
+
+
+def yapilandirma_calistir(zip_yol: str, rttm_dizin: str, kayitlar: list[str], ad: str, ayar: dict,
+                          cikti_dizin: str, onbellek: str, log=toplu._yaz) -> dict:
+    """Bir yapılandırmayı (ECAPA + AHC; ayar için yapilandirmalar) test kayıtlarında çalıştırır.
+
+    Kayıt başına checkpoint: her kayıt biter bitmez <cikti_dizin>/<ad>.csv'ye eklenir, RTTM'i
+    <cikti_dizin>/<ad>/ altına yazılır; yeniden çalıştırmada CSV'deki kayıtlar atlanır. VAD ve ECAPA
+    önbelleği VAD ayarına göre ayrı anahtarlıdır (toplu.onbellek_anahtarlari). Hata veren kayıt
+    hata_gunlugu.txt'ye yazılır, çalıştırma sürer. ozet.csv'de <ad> satırı güncellenir.
+    Dönüş: toplu.ozet_hesapla sözlüğü + "deney", "atlanan", "hatali".
+    """
+    os.makedirs(os.path.join(cikti_dizin, ad), exist_ok=True)
+    csv_yol = os.path.join(cikti_dizin, f"{ad}.csv")
+    yapilan = {r["kayit"] for r in toplu._csv_oku(csv_yol)}
+    bekleyen = [k for k in kayitlar if k not in yapilan]
+    log(f"{ad} ({ayar}): {len(kayitlar)} kayıt, {len(kayitlar) - len(bekleyen)} önceden yapılmış, "
+        f"{len(bekleyen)} kaldı")
+    t_bas, hatali = time.perf_counter(), 0
+    with toplu.SesKaynagi(zip_yol) as kaynak:
+        for i, kayit in enumerate(bekleyen, 1):
+            try:
+                ref_yol = toplu._referans_yolu(rttm_dizin, kayit)
+                oz = toplu.ozellik_al(kaynak, kayit, onbellek, ("ecapa",), silero_esik=ayar["silero_esik"],
+                                      min_sessizlik_ms=ayar["min_sessizlik_ms"])
+                t1 = time.perf_counter()
+                bolgeler, pencereler, X = oz["bolgeler"], oz["ecapa"]["pencereler"], oz["ecapa"]["X"]
+                if ana.kisa_konusma(bolgeler):  # hatta olduğu gibi: kısa konuşmada öznitelik çıkarılmaz
+                    pencereler, X = [], None
+                ses, sr = (kaynak.oku(kayit) if ayar["sinir_iyilestirme"] and pencereler else (None, None))
+                segler = ana.segmentleri_kumele(
+                    bolgeler, pencereler, X, None, ayar["esik"], ses, sr, "ecapa",
+                    ayar["min_destek_pencere"], ayar["sinir_iyilestirme"])
+                hyp_yol = os.path.join(cikti_dizin, ad, f"{kayit}.rttm")
+                cikti.rttm_yaz(segler, kayit, hyp_yol)
+                s = degerlendirme.degerlendir(ref_yol, hyp_yol, toplu.COLLAR, toplu.TOLERANS_SN)
+                s = {k: round(v, 6) if isinstance(v, float) else v for k, v in s.items()}
+                toplu._csv_ekle(csv_yol, {"deney": ad, "kayit": kayit, **s, "ses_sn": round(oz["ses_sn"], 3),
+                                          "sure_sn": round(oz["sure_sn"] + time.perf_counter() - t1, 3)})
+                bilgi = f"DER={s['der']:.3f} F1={s['f1']:.3f}"
+            except Exception as e:
+                hatali += 1
+                toplu._hata_yaz(cikti_dizin, ad, kayit, e)
+                bilgi = f"HATA {type(e).__name__}: {e}"
+            gecen = time.perf_counter() - t_bas
+            log(f"[{i}/{len(bekleyen)}] {kayit}  {bilgi}  geçen {toplu._sure(gecen)}  "
+                f"kalan ~{toplu._sure(gecen / i * (len(bekleyen) - i))}")
+    secili = set(kayitlar)
+    satirlar = [r for r in toplu._csv_oku(csv_yol) if r["kayit"] in secili]
+    ozet = {"deney": ad, **toplu.ozet_hesapla(satirlar)}
+    ozet["atlanan"] = len(kayitlar) - ozet["kayit_sayisi"]
+    toplu.ozet_yaz(os.path.join(cikti_dizin, "ozet.csv"), ozet)
+    ozet["hatali"] = hatali
+    return ozet
+
+
+def yapilandirma_karsilastirma(test_ozet: str, adlar=YAPILANDIRMA_ADLARI) -> list[dict]:
+    """Dev değerlendirme yarısı (DEV_YARISI) ile test özetini yan yana koyar (KARSILASTIRMA_SUTUNLARI).
+    Test satırı yoksa NaN."""
+    test = _ozet_sozluk(test_ozet)
+    bos = {k: math.nan for k in ("kayit_sayisi", "der", "jer_ort", "mikro_f1")}
+    satirlar = []
+    for d in adlar:
+        a, b = DEV_YARISI.get(d, bos), test.get(d, bos)
+        satirlar.append({"deney": d, "dev_kayit": a["kayit_sayisi"], "dev_der": a["der"], "dev_jer": a["jer_ort"],
+                         "dev_f1": a["mikro_f1"], "test_kayit": b["kayit_sayisi"], "test_der": b["der"],
+                         "test_jer": b["jer_ort"], "test_f1": b["mikro_f1"]})
+    return satirlar
+
+
 def grup_tablosu(satirlar: list[dict], sayilar: dict[str, int]) -> list[dict]:
     """Deney CSV satırlarını referans konuşmacı sayısı grubuna (1, 2, 3-4, 5+) göre özetler.
 
@@ -435,7 +594,7 @@ def hiz_tablosu(klasor: str) -> str:
 
 def kisa_ozet(sonuc_dizin: str, eslesme: dict | None = None, hata_satiri: int = 20, maks_satir: int = 60) -> str:
     """Defterin son hücresi için en fazla maks_satir satırlık özet: veri kaynağı ve MD5 (kaynak.json),
-    karşılaştırma, grup tablosu, E4 en kötü 10, hız tablosu, eşleşmeyen kayıt sayısı ve varsa hata
+    karşılaştırma, her yapılandırmanın grup tablosu ve en kötü 10 kaydı, hız tablosu, eşleşmeyen kayıt sayısı ve varsa hata
     günlüğünün son satırları."""
     parcalar = []
     kaynak_yolu = os.path.join(sonuc_dizin, "kaynak.json")
@@ -446,12 +605,14 @@ def kisa_ozet(sonuc_dizin: str, eslesme: dict | None = None, hata_satiri: int = 
     if oz:
         sayisal = [{k: (v if k == "deney" else toplu._sayi(v)) for k, v in r.items()} for r in oz]
         parcalar += ["# Dev (değerlendirme yarısı) ve test", tablo_metni(sayisal, KARSILASTIRMA_SUTUNLARI)]
-    for baslik, ad, sutunlar in (("# E4 konuşmacı sayısı grupları (test)", "gruplar_E4.csv", GRUP_SUTUNLARI),
-                                 ("# E4 en kötü 10 (test)", "en_kotu_E4.csv", EN_KOTU_SUTUNLARI)):
-        rr = _csv_oku(os.path.join(sonuc_dizin, ad))
-        if rr:
-            sayisal = [{k: (v if k in ("grup", "kayit") else toplu._sayi(v)) for k, v in r.items()} for r in rr]
-            parcalar += [baslik, tablo_metni(sayisal, sutunlar)]
+    for onek, baslik, sutunlar in (("gruplar_", "konuşmacı sayısı grupları (test)", GRUP_SUTUNLARI),
+                                   ("en_kotu_", "en kötü 10 (test)", EN_KOTU_SUTUNLARI)):
+        for yol in sorted(glob.glob(os.path.join(sonuc_dizin, f"{onek}*.csv"))):
+            rr = _csv_oku(yol)
+            if rr:
+                deney = os.path.basename(yol)[len(onek):-len(".csv")]
+                sayisal = [{k: (v if k in ("grup", "kayit") else toplu._sayi(v)) for k, v in r.items()} for r in rr]
+                parcalar += [f"# {deney} {baslik}", tablo_metni(sayisal, sutunlar)]
     parcalar += ["# Hız (medyan sn; hedef: 90 sn ses ≤ 45 sn)", hiz_tablosu(os.path.join(sonuc_dizin, "hiz"))]
     if eslesme is not None:
         parcalar.append(f"# Eşleşmeyen: yalnız ses {len(eslesme['yalniz_ses'])}, yalnız RTTM "

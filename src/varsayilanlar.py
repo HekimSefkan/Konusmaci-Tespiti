@@ -3,6 +3,8 @@
 Eğitim yarısında seçilen AHC eşikleri (yöntem başına) ve genel MFCC ölçeği tek
 dosyada durur; tek dosyalık komut (src.main), kumeleme.VARSAYILAN_ESIK ve toplu
 çalıştırmanın --esikler verilmediği durum bunları kullanır.
+Hat yapılandırması (VAD eşiği, küme destek sınırı, sınır iyileştirme) da burada dondurulur:
+``hat()`` seçilen E4+E8+E7'yi, ``hat(e4=True)`` eski E4 davranışını verir.
 Yalnızca standart kütüphane.
 """
 import json
@@ -11,6 +13,8 @@ import os
 DOSYA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "varsayilanlar.json")
 YONTEMLER = ("mfcc", "ecapa")
 MFCC_BOYUT = 26
+HAT_ALANLARI = {"silero_esik": float, "min_sessizlik_ms": int, "min_destek_pencere": int,
+                "sinir_iyilestirme": bool}
 
 _veri: dict | None = None
 
@@ -33,8 +37,25 @@ def yukle() -> dict:
             if (len(olcek.get("ortalama", [])) != MFCC_BOYUT or len(olcek.get("std", [])) != MFCC_BOYUT
                     or min(olcek["std"]) <= 0):
                 raise ValueError(f"{DOSYA}: mfcc_olcek {MFCC_BOYUT} ortalama ve {MFCC_BOYUT} pozitif std içermeli")
+        for anahtar in ("hat", "hat_e4"):
+            _hat_denetle(veri.get(anahtar), anahtar)
         _veri = veri
     return _veri
+
+
+def _hat_denetle(blok, anahtar: str) -> None:
+    if not isinstance(blok, dict):
+        raise ValueError(f"{DOSYA}: '{anahtar}' bloğu yok")
+    for alan, tur in HAT_ALANLARI.items():
+        deger = blok.get(alan)
+        if tur is bool:
+            gecerli = isinstance(deger, bool)
+        elif tur is float:
+            gecerli = isinstance(deger, (int, float)) and not isinstance(deger, bool) and 0 <= deger <= 1
+        else:
+            gecerli = isinstance(deger, int) and not isinstance(deger, bool) and deger >= 0
+        if not gecerli:
+            raise ValueError(f"{DOSYA}: '{anahtar}.{alan}' geçerli değil ({deger!r})")
 
 
 def esik(yontem: str) -> float:
@@ -47,3 +68,13 @@ def esik(yontem: str) -> float:
 def mfcc_olcek() -> dict | None:
     """Genel MFCC ölçeği ({"ortalama", "std", ...}); henüz doldurulmadıysa None."""
     return yukle().get("mfcc_olcek")
+
+
+def hat(e4: bool = False) -> dict:
+    """Hat yapılandırması: {"ad", "silero_esik", "min_sessizlik_ms", "min_destek_pencere", "sinir_iyilestirme"}.
+
+    Varsayılan seçilen E4+E8+E7 (varsayilanlar.json "hat"); e4=True eski davranış (VAD eşiği 0,5, destek
+    sınırı yok, sınır iyileştirme kapalı). Dönen sözlük kopyadır; değiştirmek dosyayı etkilemez.
+    """
+    blok = yukle()["hat_e4" if e4 else "hat"]
+    return {"ad": blok.get("ad", "E4" if e4 else "E4+E8+E7"), **{a: blok[a] for a in HAT_ALANLARI}}
