@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { motion } from "motion/react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -35,6 +35,7 @@ interface SonucKonumDurumu {
 export function SonucSayfasi() {
   const { id = "" } = useParams();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const ilerlemedenGeldi =
     (location.state as SonucKonumDurumu | null)?.ilerlemedenGeldi === true;
 
@@ -46,6 +47,10 @@ export function SonucSayfasi() {
     retry: (deneme, hata) =>
       !(hata instanceof ApiIstemciHatasi && hata.durum < 500) && deneme < 2,
   });
+  const sonucGuncelle = useCallback(
+    (sonuc: Sonuc) => queryClient.setQueryData(["analiz", id], sonuc),
+    [id, queryClient]
+  );
 
   if (sorgu.isLoading) {
     return (
@@ -94,6 +99,7 @@ export function SonucSayfasi() {
       key={sorgu.data.id}
       sonuc={sorgu.data}
       ilerlemedenGeldi={ilerlemedenGeldi}
+      onSonucGuncelle={sonucGuncelle}
     />
   );
 }
@@ -101,9 +107,11 @@ export function SonucSayfasi() {
 function SonucSahnesi({
   sonuc,
   ilerlemedenGeldi,
+  onSonucGuncelle,
 }: {
   sonuc: Sonuc;
   ilerlemedenGeldi: boolean;
+  onSonucGuncelle: (sonuc: Sonuc) => void;
 }) {
   const { tema } = useTema();
   const azaltilmis = useAzaltilmisHareket();
@@ -229,6 +237,7 @@ function SonucSahnesi({
             <motion.div {...giris(0.7)}>
               <Card className="h-full p-5 sm:p-6">
                 <KonusmaciKureleri
+                  analizKimligi={sonuc.id}
                   konusmacilar={sonuc.konusmacilar}
                   motor={motor}
                   renkBul={renkBul}
@@ -236,6 +245,7 @@ function SonucSahnesi({
                   caliyor={caliyor}
                   dinlenenKod={dinlenenKod}
                   onDinle={kisiyiDinle}
+                  onSonucGuncelle={onSonucGuncelle}
                 />
               </Card>
             </motion.div>
@@ -268,7 +278,14 @@ function SonucSahnesi({
           </motion.div>
 
           <motion.div {...giris(1.0)} className="mt-8">
-            <AltBolum analizKimligi={sonuc.id} />
+            <AltBolum
+              analizKimligi={sonuc.id}
+              sonuc={sonuc}
+              motor={motor}
+              renkBul={renkBul}
+              aktifIndeks={aktifIndeks}
+              onSonucGuncelle={onSonucGuncelle}
+            />
           </motion.div>
         </>
       )}
