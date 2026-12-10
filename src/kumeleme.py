@@ -9,6 +9,10 @@ from . import varsayilanlar
 VARSAYILAN_ESIK = varsayilanlar.esik("ecapa")
 
 _EPS = 1e-12
+IKI_ASAMA_ESIK = 4000
+PARCACIK_EN_COK_PENCERE = 32
+PARCACIK_MIN_BENZERLIK = 0.90
+AHC_BELLEK_LIMITI_BAYT = 1024 ** 3
 
 
 def _yeniden_numarala(etiketler: np.ndarray) -> np.ndarray:
@@ -54,7 +58,7 @@ def _kumele(
            N == 1 ise [0].
     Hata: ValueError (X iki boyutlu değil veya konusmaci_sayisi < 1).
     """
-    X = np.asarray(X, dtype=np.float64)
+    X = np.asarray(X, dtype=np.float32)
     if X.ndim != 2:
         raise ValueError(f"X iki boyutlu olmalı, şekil {X.shape}")
     if konusmaci_sayisi is not None and konusmaci_sayisi < 1:
@@ -71,15 +75,49 @@ def _kumele(
 
     from scipy.cluster.hierarchy import fcluster
 
-    Z = _baglanti(X)
+    if n > IKI_ASAMA_ESIK:
+        merkezler, pencere_parcacik = _parcacik_merkezleri(X)
+        Z = _baglanti(merkezler)
+    else:
+        Z = _baglanti(X)
     if konusmaci_sayisi is not None:
         etiketler = fcluster(Z, t=konusmaci_sayisi, criterion="maxclust")
     else:
         t = VARSAYILAN_ESIK if esik is None else esik
         etiketler = fcluster(Z, t=t, criterion="distance")
+        if n > IKI_ASAMA_ESIK:
+            etiketler = etiketler[pencere_parcacik]
         if min_destek_pencere:
             etiketler = _destek_kumelerini_birlestir(X, etiketler, min_destek_pencere, t)
+    if konusmaci_sayisi is not None and n > IKI_ASAMA_ESIK:
+        etiketler = etiketler[pencere_parcacik]
     return _yeniden_numarala(etiketler)
+
+
+def _parcacik_merkezleri(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Ardışık, yüksek benzerlikli pencereleri ağırlıklı merkezleriyle temsil eder."""
+    X = np.asarray(X, dtype=np.float32)
+    Xn = X / np.maximum(np.linalg.norm(X, axis=1, keepdims=True), _EPS)
+    baslangiclar = [0]
+    for i in range(1, len(Xn)):
+        benzerlik = float(np.clip(Xn[i - 1] @ Xn[i], -1.0, 1.0))
+        parca_boyutu = i - baslangiclar[-1]
+        if benzerlik < PARCACIK_MIN_BENZERLIK or parca_boyutu >= PARCACIK_EN_COK_PENCERE:
+            baslangiclar.append(i)
+    sinirlar = baslangiclar + [len(Xn)]
+    merkezler = np.empty((len(baslangiclar), X.shape[1]), dtype=np.float32)
+    pencere_parcacik = np.empty(len(Xn), dtype=np.intp)
+    for p, (bas, son) in enumerate(zip(sinirlar, sinirlar[1:])):
+        # Her pencere eşit ağırlıklıdır; parça merkezi pencere sayısı ağırlığını taşır.
+        merkez = Xn[bas:son].mean(axis=0, dtype=np.float32)
+        merkezler[p] = merkez / max(float(np.linalg.norm(merkez)), _EPS)
+        pencere_parcacik[bas:son] = p
+    return merkezler, pencere_parcacik
+
+
+def _ahc_bellek_tahmini_bayt(n: int) -> int:
+    """Yoğun uzaklık, geçici matrisler ve SciPy'nin float64 kopyası için üst tahmin."""
+    return int(n * n * 20)
 
 
 def _destek_kumelerini_birlestir(
@@ -128,10 +166,18 @@ def _baglanti(X: np.ndarray) -> np.ndarray:
     from scipy.cluster.hierarchy import linkage
     from scipy.spatial.distance import squareform
 
-    X = np.asarray(X, dtype=np.float64)
+    X = np.asarray(X, dtype=np.float32)
+    tahmini_bayt = _ahc_bellek_tahmini_bayt(len(X))
+    if tahmini_bayt > AHC_BELLEK_LIMITI_BAYT:
+        tahmini_mib = tahmini_bayt / (1024 ** 2)
+        sinir_mib = AHC_BELLEK_LIMITI_BAYT / (1024 ** 2)
+        raise ValueError(
+            f"Kümeleme için yaklaşık {tahmini_mib:.0f} MiB bellek gerekiyor; "
+            f"güvenli sınır {sinir_mib:.0f} MiB. Daha kısa kayıt deneyin."
+        )
     # Sıfır vektör sıfır kalır (her şeye mesafesi 1 olur).
     Xn = X / np.maximum(np.linalg.norm(X, axis=1, keepdims=True), _EPS)
-    D = np.clip(1.0 - Xn @ Xn.T, 0.0, 2.0)  # kosinüs mesafesi
+    D = np.clip(1.0 - Xn @ Xn.T, 0.0, 2.0).astype(np.float32, copy=False)  # kosinüs mesafesi
     D = (D + D.T) / 2
     np.fill_diagonal(D, 0.0)
     return linkage(squareform(D, checks=False), method="average")

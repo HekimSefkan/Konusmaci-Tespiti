@@ -1,4 +1,6 @@
 """src/ses_girdi.py testleri. Ön işleme numpy/scipy ile yerelde; dosya okuma soundfile ister (Colab)."""
+import importlib
+
 import numpy as np
 import pytest
 
@@ -157,7 +159,16 @@ def test_ses_yukle_kesik_wav(tmp_path):
 # --- maksimum süre (C-3; WAV başlığından, soundfile gerekmez) ---------------
 
 def test_maks_sure_varsayilani():
-    assert ses_girdi.MAKS_SURE_SN == 1800
+    assert ses_girdi.MAKS_SURE_SN == 7200
+
+
+def test_maks_sure_ortam_degiskeninden_alinir(monkeypatch):
+    monkeypatch.setenv("KT_MAKS_SURE_SN", "3600")
+    importlib.reload(ses_girdi)
+    assert ses_girdi.MAKS_SURE_SN == 3600
+    monkeypatch.delenv("KT_MAKS_SURE_SN")
+    importlib.reload(ses_girdi)
+    assert ses_girdi.MAKS_SURE_SN == 7200
 
 
 def test_maks_sure_asilinca_okumadan_hata(tmp_path):

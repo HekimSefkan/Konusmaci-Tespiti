@@ -66,3 +66,25 @@ def test_etiketler_ilk_gorunme_sirasinda():
     X = _iki_kume()[::-1].copy()
     et = kumeleme.kumele(X)
     assert et[0] == 0
+
+
+def test_iki_asamali_kumeleme_ayni_iki_kumeyi_bulur(monkeypatch):
+    r = np.random.default_rng(42)
+    merkezler = np.array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]])
+    X = np.vstack([
+        merkezler[i] + r.normal(scale=0.01, size=(100, 3))
+        for i in range(2)
+    ]).astype(np.float32)
+    tek_asamali = kumeleme.kumele(X, esik=0.5)
+
+    monkeypatch.setattr(kumeleme, "IKI_ASAMA_ESIK", 20)
+    iki_asamali = kumeleme.kumele(X, esik=0.5)
+
+    assert np.array_equal(iki_asamali, tek_asamali)
+
+
+def test_tahmini_uzaklik_bellegi_asinca_anlasilir_hata(monkeypatch):
+    monkeypatch.setattr(kumeleme, "AHC_BELLEK_LIMITI_BAYT", 1)
+
+    with pytest.raises(ValueError, match="Kümeleme için yaklaşık .*Daha kısa kayıt deneyin"):
+        kumeleme.kumele(np.ones((2, 3), dtype=np.float32))

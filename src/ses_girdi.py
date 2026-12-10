@@ -14,9 +14,10 @@ SR = 16000  # örnekleme hızı (Hz), tüm hat boyunca sabit
 HEDEF_RMS_DBFS = -20.0
 TEPE_SINIRI = 0.99
 DESTEKLENEN = (".wav", ".flac", ".mp3")
-# En uzun girdi (sn). VoxConverse dev: ortalama ~335 sn, en uzun ~1100 sn (ldnro 1097 sn);
-# 1800 sn bu kayıtları rahatça kapsar, yanlışlıkla verilen saatlerce uzun dosyaları reddeder.
-MAKS_SURE_SN = 1800
+# En uzun girdi (sn); saatlerce uzun dosyalar için üst sınır ortamdan ayarlanabilir.
+MAKS_SURE_SN = float(os.environ.get("KT_MAKS_SURE_SN", "7200"))
+if not np.isfinite(MAKS_SURE_SN) or MAKS_SURE_SN < 0:
+    raise ValueError("KT_MAKS_SURE_SN sıfır veya pozitif bir sayı olmalı")
 
 
 def wav_denetle(kaynak, ad: str | None = None) -> float:
