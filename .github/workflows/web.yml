@@ -1,0 +1,50 @@
+name: Web
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Bağımlılıkları kur
+        run: npm ci
+        working-directory: web
+      - name: Lint çalıştır
+        run: npm run lint
+        working-directory: web
+      - name: Testleri çalıştır
+        run: npm run test
+        working-directory: web
+      - name: Derle
+        run: npm run build
+        working-directory: web
+      - name: Derleme çıktısını sıkıştır
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: zip -r web-dist.zip dist
+        working-directory: web
+      - name: web-son Release'ine yükle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: web-son
+          name: web-son
+          files: web/web-dist.zip
+          overwrite_files: true
+          fail_on_unmatched_files: true
