@@ -1,11 +1,12 @@
 """HTTPS ve Google Drive ses bağlantısı indirme testleri (HTTPX MockTransport)."""
 import asyncio
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from api_yardimci import SahteHat, wav_baytlari
+from api_yardimci import SahteHat, olaylari_oku, wav_baytlari
 from src.api import baglanti
 from src.api.isleyici import ApiHatasi
 from src.api.uygulama import create_app
@@ -105,3 +106,22 @@ def test_analiz_girdileri_uc_alandan_tam_olarak_biri_olmali(tmp_path):
         gecersiz = istemci.post("/api/analizler", data={"baglanti": "http://example.com/ses.wav"})
         assert gecersiz.status_code == 400
         assert gecersiz.json()["hata"]["kod"] == "BAGLANTI_GECERSIZ"
+
+
+def test_baglantidan_indirilen_ses_analiz_akisine_verilir(tmp_path, monkeypatch):
+    async def sahte_indir(_url, dizin, _sinir):
+        yol = Path(dizin) / "indirilen.wav"
+        yol.write_bytes(wav_baytlari())
+        return str(yol), "baglantidan.wav"
+
+    monkeypatch.setattr(baglanti, "indir", sahte_indir)
+    app = create_app(
+        hat=SahteHat(), isinma=None, sifre=None, ornek_dizini=None,
+        cors_kaynaklari=[], kok_dizin=str(tmp_path / "api"),
+    )
+    with TestClient(app) as istemci:
+        yanit = istemci.post("/api/analizler", data={"baglanti": "https://example.com/kayit.wav"})
+        assert yanit.status_code == 202
+        kimlik = yanit.json()["id"]
+        assert olaylari_oku(istemci, kimlik)[-1][0] == "tamam"
+        assert istemci.get(f"/api/analizler/{kimlik}").json()["dosya_adi"] == "baglantidan.wav"

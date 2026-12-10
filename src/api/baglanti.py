@@ -138,6 +138,7 @@ def _drive_erisim_yok(html: bytes) -> bool:
     metin = html.decode("utf-8", errors="ignore").lower()
     return any(indicator in metin for indicator in (
         "you need access", "request access", "access denied", "sign in to continue",
+        "file you have requested does not exist", "requested file does not exist",
     ))
 
 
@@ -242,9 +243,11 @@ async def indir(
 
                 fd, gecici_yol = tempfile.mkstemp(prefix="baglanti-", dir=hedef_dizin)
                 os.close(fd)
-                html = await _yaniti_oku(yanit, sinir, gecici_yol)
-                kukiler = dict(yanit.cookies.items())
-                await yanit.aclose()
+                try:
+                    html = await _yaniti_oku(yanit, sinir, gecici_yol)
+                    kukiler = dict(yanit.cookies.items())
+                finally:
+                    await yanit.aclose()
 
                 if html is not None:
                     os.unlink(gecici_yol)
