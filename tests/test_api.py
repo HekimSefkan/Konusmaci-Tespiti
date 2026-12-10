@@ -10,10 +10,35 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 
 from api_yardimci import RTTM_REFERANS, SES_SN, SahteHat, olaylari_oku, wav_baytlari
+from src.api import isleyici
 from src.api.modeller import Sonuc
 from src.api.uygulama import create_app
 
 SIRA = ["hazirlik", "okuma", "vad", "oznitelik", "kumeleme"]
+
+
+def test_api_sinir_iyilestirme_ayarini_hatta_aktarir(monkeypatch):
+    from src import main as ana
+
+    alinan = {}
+    monkeypatch.setenv("KT_SINIR_IYILESTIRME", "1")
+    monkeypatch.setattr(ana, "_hat_ayrintili", lambda *a, **kw: alinan.update(kw) or {})
+
+    isleyici.varsayilan_hat("ses.wav", "ecapa", None, None, None)
+
+    assert alinan["sinir_iyilestirme"] is True
+
+
+def test_api_sinir_iyilestirme_varsayilan_kapali(monkeypatch):
+    from src import main as ana
+
+    alinan = {}
+    monkeypatch.delenv("KT_SINIR_IYILESTIRME", raising=False)
+    monkeypatch.setattr(ana, "_hat_ayrintili", lambda *a, **kw: alinan.update(kw) or {})
+
+    isleyici.varsayilan_hat("ses.wav", "ecapa", None, None, None)
+
+    assert alinan["sinir_iyilestirme"] is False
 
 
 def kur(tmp_path, **ayar):

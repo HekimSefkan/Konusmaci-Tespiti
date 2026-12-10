@@ -3,6 +3,7 @@
 Hat ve kümeleme işlevleri enjekte edilebilir; testler modelsiz sahte hat verir.
 """
 import logging
+import os
 import threading
 import time
 
@@ -27,8 +28,14 @@ class ApiHatasi(Exception):
 
 
 def varsayilan_hat(yol, yontem, konusmaci_sayisi, esik, ilerleme):
-    """Gerçek hat: main._hat_ayrintili (ilerleme geri çağrısıyla)."""
-    return ana._hat_ayrintili(yol, yontem, konusmaci_sayisi, esik, ses_girdi.MAKS_SURE_SN, 0, ilerleme)
+    """Gerçek hat; KT_SINIR_IYILESTIRME=1 ile sınır iyileştirme açılabilir."""
+    sinir_iyilestirme = os.environ.get("KT_SINIR_IYILESTIRME", "").strip().lower() in {
+        "1", "true", "yes", "evet",
+    }
+    return ana._hat_ayrintili(
+        yol, yontem, konusmaci_sayisi, esik, ses_girdi.MAKS_SURE_SN, 0, ilerleme,
+        sinir_iyilestirme=sinir_iyilestirme,
+    )
 
 
 def varsayilan_kumele(bolgeler, pencereler, X, konusmaci_sayisi, esik):

@@ -34,6 +34,7 @@ def test_onbellek_anahtarlari_parametreleri_icerir():
     assert a["vad"] == "v250_s300"
     assert a["mfcc"].startswith("p1.5_k0.75_v250_s300") and "mfcc13c1" in a["mfcc"]
     assert a["ecapa"].endswith("ecapa-voxceleb")
+    assert toplu.onbellek_anahtarlari(silero_esik=0.4)["ecapa"] != a["ecapa"]
 
 
 @pytest.mark.parametrize("deney", ["E1", "E2", "E3", "E4"])
@@ -181,6 +182,57 @@ def test_esik_tara_veriden_izgara(ortam):
     # kenara düşen her durum uyarı olarak yazılır
     for y, n in sonuc["genisletme"].items():
         assert (n > 0) == any(u.startswith(f"{y}:") and "genişletildi" in u for u in sonuc["uyarilar"])
+
+
+def test_e8_tara_der_esitliginde_jer_secer(ortam, monkeypatch):
+    o = ortam
+    cagrilar = []
+    monkeypatch.setattr(
+        toplu, "ozellik_al",
+        lambda kaynak, kayit, onbellek, yontemler, **ayar: (
+            cagrilar.append(ayar) or {
+                "bolgeler": [], "ecapa": {"pencereler": [], "X": np.zeros((0, 192), np.float32)},
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        toplu.ana, "_hat_segmentleri",
+        lambda bolgeler, pencereler, X, *a, min_destek_pencere=0, **kw: [
+            (0.0, 1.0, str(min_destek_pencere))
+        ],
+    )
+    monkeypatch.setattr(
+        toplu.degerlendirme, "_segmentleri_degerlendir",
+        lambda ref, hyp, *a: {
+            "yanlis_alarm_sn": 0.1 if hyp[0][2] in ("0", "1") else 0,
+            "kacirilan_sn": 0.0, "karisiklik_sn": 0.0, "referans_sn": 1.0,
+            "jer": 0.2 if hyp[0][2] == "0" else 0.1,
+        },
+    )
+
+    sonuc = toplu.e8_tara(
+        o["zip"], o["rttm"], o["kayitlar"][:1], o["onbellek"], min_destekler=(0, 1),
+        silero_esikler=(0.35, 0.4), min_sessizlikler=(200,), log=SESSIZ,
+    )
+
+    assert len(sonuc["tarama"]) == 4
+    assert sonuc["en_iyi"]["min_destek_pencere"] == 1
+    assert sonuc["en_iyi"]["silero_esik"] == 0.35
+    assert len(cagrilar) == 2
+    assert [c["silero_esik"] for c in cagrilar] == [0.35, 0.4]
+    assert [c["min_sessizlik_ms"] for c in cagrilar] == [200, 200]
+
+
+def test_e8_cli_yalniz_egitim_listesini_kabul_eder(ortam, capsys):
+    o = ortam
+    liste = o["kok"] / "degerlendirme.txt"
+    liste.write_text("\n".join(o["kayitlar"]), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        toplu.main([
+            "--e8-tara", "--zip", o["zip"], "--rttm-dizin", o["rttm"], "--liste", str(liste),
+            "--onbellek", o["onbellek"], "--e8-sonuc", str(o["kok"] / "e8.json"),
+        ])
+    assert "yalnızca data/bolme/egitim.txt" in capsys.readouterr().err
 
 
 def test_e2_mfcc_olcegi_uygulanir(ortam):

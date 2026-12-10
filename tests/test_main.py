@@ -108,6 +108,23 @@ def test_maks_sure_secenegi_iletilir(sahte_hat, tmp_path):
     assert sahte_hat["maks_sure_sn"] is None  # 0 = sınırsız
 
 
+def test_sinir_iyilestirme_bayragi(sahte_hat, tmp_path, monkeypatch):
+    from src import sinir
+
+    alinan = {}
+    monkeypatch.setattr(
+        sinir, "sinirlari_iyilestir",
+        lambda ses, sr, pencereler, etiketler, segmentler, X=None: alinan.update(
+            etiketler=np.asarray(etiketler), X=X
+        ) or segmentler,
+    )
+    ana._hat_ayrintili(
+        str(tmp_path / "x.wav"), maks_sure_sn=None, sinir_iyilestirme=True,
+    )
+    assert np.array_equal(alinan["etiketler"], np.zeros(7, dtype=int))
+    assert alinan["X"].shape[1] == 192
+
+
 def test_maks_sure_cikis_1(tmp_path, capsys):
     import io
     import wave
