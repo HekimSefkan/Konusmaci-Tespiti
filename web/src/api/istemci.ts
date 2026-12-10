@@ -124,11 +124,13 @@ export function olayKaynagiAc(url: string): EventSource {
   return new EventSource(url, { withCredentials: apiTabanUrlAl() !== "" });
 }
 
-/** `dosya` ile `ornek_kimlik`'ten tam olarak biri verilmelidir (docs/api.md 3.3). */
+/** `dosya`, `ornek_kimlik` ve `baglanti` alanlarından tam olarak biri verilmelidir. */
 export interface AnalizGonderParametreleri {
   dosya?: File | null;
   /** GET /api/ornekler listesindeki kimlik; dosya yerine kullanılır */
   ornek_kimlik?: string | null;
+  /** HTTPS ses dosyası veya Google Drive paylaşım bağlantısı */
+  baglanti?: string | null;
   konusmaci_sayisi?: number | null;
   esik?: number | null;
   referans?: File | null;
@@ -139,13 +141,15 @@ export async function analizBaslat(
 ): Promise<AnalizBaslatYaniti> {
   const dosyaVar = Boolean(parametreler.dosya);
   const ornekVar = Boolean(parametreler.ornek_kimlik);
-  if (dosyaVar === ornekVar) {
+  const baglantiVar = Boolean(parametreler.baglanti?.trim());
+  const secimSayisi = [dosyaVar, ornekVar, baglantiVar].filter(Boolean).length;
+  if (secimSayisi !== 1) {
     throw new ApiIstemciHatasi(
       400,
-      dosyaVar ? "DOSYA_VE_ORNEK" : "DOSYA_EKSIK",
-      dosyaVar
-        ? "Dosya ve örnek kayıttan yalnızca biri seçilmelidir."
-        : "Analiz başlatmak için bir ses dosyası veya örnek kayıt seçin."
+      secimSayisi === 0 ? "DOSYA_EKSIK" : "DOSYA_VE_ORNEK",
+      secimSayisi === 0
+        ? "Analiz başlatmak için bir ses dosyası, örnek kayıt veya bağlantı seçin."
+        : "Dosya, örnek kayıt ve bağlantıdan yalnızca biri seçilmelidir."
     );
   }
 
@@ -154,6 +158,8 @@ export async function analizBaslat(
     form.append("dosya", parametreler.dosya);
   } else if (parametreler.ornek_kimlik) {
     form.append("ornek_kimlik", parametreler.ornek_kimlik);
+  } else if (parametreler.baglanti) {
+    form.append("baglanti", parametreler.baglanti.trim());
   }
   if (
     typeof parametreler.konusmaci_sayisi === "number" &&

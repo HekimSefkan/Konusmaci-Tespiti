@@ -87,10 +87,16 @@ describe("Sahte API: örnek kayıtlar ve analiz akışı", () => {
     expect(sonuc.ozet.konusmaci_sayisi).toBe(1);
   });
 
-  it("dosya ile ornek_kimlik birlikte ya da hiçbiri gönderilirse 400 döner", async () => {
+  it("baglanti ile analiz başlatılır ve bağlantıdaki ses için sonuç alınır", async () => {
+    const { id } = await analizBaslat({ baglanti: "https://example.com/kayit.wav" });
+    const sonuc = await analizSonucuGetir(id);
+    expect(sonuc.dosya_adi).toBe("baglantidan-ses.wav");
+  });
+
+  it("birden fazla girdi birlikte ya da hiçbiri gönderilirse 400 döner", async () => {
     const dosya = new File([new Uint8Array(8)], "a.wav", { type: "audio/wav" });
     await expect(
-      analizBaslat({ dosya, ornek_kimlik: "abjxc_tam" })
+      analizBaslat({ dosya, baglanti: "https://example.com/kayit.wav" })
     ).rejects.toMatchObject({ durum: 400, kod: "DOSYA_VE_ORNEK" });
     await expect(analizBaslat({})).rejects.toBeInstanceOf(ApiIstemciHatasi);
   });
