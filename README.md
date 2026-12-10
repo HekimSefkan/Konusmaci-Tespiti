@@ -36,7 +36,7 @@ Sistem sesi 16 kHz mono'ya çevirir, Silero VAD ile konuşma bölgelerini bulur,
 ```bash
 python -m src.main <girdi_ses> -o <cikti.rttm> [--yontem ecapa|mfcc] [--konusmaci-sayisi N] [--esik E] [--e4] [--maks-sure SN]
 ```
-Varsayılan yöntem **ECAPA**'dır (Hafta 4'te VoxConverse dev değerlendirme yarısında en iyi sonuç). MFCC için `--yontem mfcc` verin. Eşik verilmezse yöntemin eğitim yarısında ayarlanmış eşiği `src/varsayilanlar.json`'dan alınır; `--esik E` veya `--konusmaci-sayisi N` ile değiştirilebilir. Toplu deneyler için `python -m src.toplu` ve `notebooks/hafta4_deneyler.ipynb`. Hiç kullanılmamış VoxConverse test setinde değerlendirme (E4 ve seçilen E4+E8+E7; ayarlar dev setinden aynen) ve hız ölçümü için `notebooks/test_degerlendirme.ipynb` (Colab).
+Varsayılan yöntem **ECAPA**'dır (Hafta 4'te VoxConverse dev değerlendirme yarısında en iyi sonuç). MFCC için `--yontem mfcc` verin. Eşik verilmezse yöntemin eğitim yarısında ayarlanmış eşiği `src/varsayilanlar.json`'dan alınır; `--esik E` veya `--konusmaci-sayisi N` ile değiştirilebilir. Toplu deneyler için `python -m src.toplu` ve `notebooks/hafta4_deneyler.ipynb`. VoxConverse test setinde değerlendirme (E4 ve seçilen E4+E8+E7; ayarlar dev setinden aynen) ve hız ölçümü için `notebooks/test_degerlendirme.ipynb` (Colab).
 ECAPA'da hat varsayılan olarak dev eğitim yarısında seçilen **E4+E8+E7** yapılandırmasıyla çalışır (`src/varsayilanlar.json`: Silero VAD eşiği 0,4, küme destek sınırı 4 pencere, sınır iyileştirme açık); `--e4` Hafta 4'teki eski hattı verir, gerekçe ve sonuçlar için bkz. [docs/deneyler.md](docs/deneyler.md). Tek tek ayarlamak için `--silero-esik`, `--min-sessizlik-ms`, `--min-destek-pencere N` (otomatik kipte en çok N pencereye dayanan küçük kümeleri, en yakın ana kümenin merkezi AHC eşiği içindeyse birleştirir; 0 kapalı) ve `--sinir-iyilestirme`/`--no-sinir-iyilestirme` kullanılır. Web API'de `KT_HAT=e4` eski hattı verir ([docs/api.md](docs/api.md)). MFCC her zaman eski hattı kullanır. `--maks-sure SN` en uzun girdi süresini belirler; 0 sınırsızdır. Çıkış kodları: 0 başarılı, 1 girdi hatası (bulunamadı/bozuk/desteklenmeyen), 2 iç hata. Modül fonksiyonları ve veri tipleri için bkz. [docs/arayuz.md](docs/arayuz.md); katkı kuralları için [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## CPU iş parçacıkları
@@ -83,10 +83,13 @@ Ayarlar (eşikler, MFCC ölçeği) yalnızca VoxConverse dev setinin eğitim yar
 | Deney | Dev DER | Test DER | Test JER | Test değişim F1 |
 |---|---|---|---|---|
 | E2 – MFCC + AHC | %28,29 | %36,66 | %60,88 | 0,259 |
-| **E4 – ECAPA + AHC (varsayılan)** | **%6,13** | **%9,23** | **%17,93** | **0,571** |
+| **E4 – ECAPA + AHC** | **%6,13** | **%9,23** | **%17,93** | **0,571** |
+| E4+E8+E7 – ECAPA + VAD ayarı + küme birleştirme + sınır iyileştirme (varsayılan) | %5,46 (değerlendirme yarısı) | %8,64 | %19,52 | 0,592 |
 | E5 – ECAPA + değişim modeli (eşik 0,70) | %8,69 | %10,78 | %21,84 | 0,545 |
 
-90 sn ses için medyan süre: Colab Tesla T4 GPU'da ECAPA 1,39 sn, MFCC 1,64 sn. CPU'da ECAPA ortama göre 36–68 sn sürüyor.
+E4 test sonucu Hafta 9'da yeniden çalıştırıldı ve birebir aynı çıktı (%9,23 / %17,93 / 0,571). E4+E8+E7 ayarları dev eğitim yarısında seçildi, test seti bir kez çalıştırıldı. JER artışı: az konuşan kişilerin kümeleri birleştirildiği için JER'de kayıp, DER ve F1'de kazanç var.
+
+90 sn ses için medyan süre: Colab Tesla T4 GPU'da E4 1,31 sn, E4+E8+E7 1,51 sn. CPU'da ECAPA ortama göre 36–68 sn sürüyor.
 
 ## Kurulum
 

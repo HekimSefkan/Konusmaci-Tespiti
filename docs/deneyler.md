@@ -17,7 +17,7 @@ Hepsi ECAPA-TDNN + kosinüs uzaklıklı AHC kullanır; AHC eşiği (0,79346) Haf
 
 ## Veri ve yöntem
 
-VoxConverse dev seti, `data/bolme/` listelerine göre eğitim yarısı (108 kayıt) ve değerlendirme yarısı (108 kayıt) olarak ikiye ayrılmıştır. E8 ızgarası **yalnızca eğitim yarısında** taranmıştır; değerlendirme yarısı raporlama içindir. VoxConverse **test seti** bu çalışmada kullanılmadı; yalnızca final değerlendirmede, `notebooks/test_degerlendirme.ipynb` ile ve ayar değiştirilmeden çalıştırılır. DER ±0,25 sn collar ile (örtüşme dahil), değişim F1 ±0,5 sn toleransla ve mikro hesaplanır; JER kayıt ortalamasıdır.
+VoxConverse dev seti, `data/bolme/` listelerine göre eğitim yarısı (108 kayıt) ve değerlendirme yarısı (108 kayıt) olarak ikiye ayrılmıştır. E8 ızgarası **yalnızca eğitim yarısında** taranmıştır; değerlendirme yarısı raporlama içindir. VoxConverse **test seti**, `notebooks/test_degerlendirme.ipynb` ile E4 ve seçilen E4+E8+E7 ayarlarında bir kez çalıştırılmış, sonuçları aşağıda raporlanmıştır. DER ±0,25 sn collar ile (örtüşme dahil), değişim F1 ±0,5 sn toleransla ve mikro hesaplanır; JER kayıt ortalamasıdır.
 
 Kaynak dosyalar (Drive, `Hafta9/deneyler/`): `e8_egitim.json` (eğitim yarısı ızgarası), `sonuclar.json` (değerlendirme yarısı sonuçları ve konuşmacı sayısı grupları).
 
@@ -78,6 +78,36 @@ E5, ECAPA vektörlerine ek olarak MFCC özelliği ve eğitilmiş küçük bir ML
 
 Bu yüzden E5 kodda deney olarak korunur (`python -m src.toplu --deney E5`), varsayılan hatta alınmaz ve bu final değerlendirmede çalıştırılmaz.
 
-## Test setinde final değerlendirme
+## Test seti sonuçları (Hafta 9)
 
-`notebooks/test_degerlendirme.ipynb` E4 ve E4+E8+E7'yi 232 test kaydında, her biri tek çalıştırma olarak ölçer (önbellek Drive `Hafta9/test_onbellek`, sonuçlar `Hafta9/test/`; kayıt başına checkpoint; aynı yapılandırma önceden tamamlanmışsa uyarı). Test sonuçları bu belgeye henüz eklenmemiştir; eklendiğinde seçim bu sonuçlara göre değiştirilmeyecektir.
+232 test kaydında her yapılandırma bir kez çalıştırılmıştır. Ayarlar dev eğitim yarısında seçilmiş; test sonuçlarına göre değiştirilmemiştir.
+
+| Yapılandırma | Dev DER | Dev JER | Dev F1 | Test DER | Test JER | Test F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| E4 | 0,0637 | 0,1071 | 0,636 | 0,0923 | 0,1793 | 0,571 |
+| E4+E8+E7 | 0,0546 | 0,1106 | 0,684 | 0,0864 | 0,1952 | 0,592 |
+
+Testte E4+E8+E7, E4'e göre DER ve değişim F1'de iyileşir; JER artar. Küçük konuşmacı kümelerinin birleştirilmesi az konuşan gerçek kişileri etkileyebildiğinden JER'de kayıp, DER ve F1'de kazanç görülür.
+
+### Konuşmacı sayısına göre test DER'i
+
+| Referans konuşmacı sayısı | Kayıt sayısı | E4 | E4+E8+E7 |
+|---|---:|---:|---:|
+| 1 kişi | 15 | 0,041 | 0,036 |
+| 2 kişi | 31 | 0,100 | 0,090 |
+| 3–4 kişi | 40 | 0,093 | 0,088 |
+| 5+ kişi | 146 | 0,094 | 0,088 |
+
+En kötü kayıt `vylyk`'tir (DER yaklaşık 1, iki ayarda da). VAD konuşmayı yakalayamadığı için bu kayıt, VAD'nin konuşmayı kaçırabildiği bir sınırlılığı gösterir.
+
+## Uzun kayıt ölçümü (Colab T4)
+
+Ölçümler birleştirilmiş dev kayıtlarında alınmıştır.
+
+| Kayıt süresi | İşlem süresi | DER | Tepe RAM |
+|---|---:|---:|---:|
+| 30 dk | 25 sn | 0,118 | 3,0 GB |
+| 60 dk | 64 sn | 0,156 | 3,6 GB |
+| 120 dk | 157 sn | 0,173 | 5,0 GB |
+
+Uzun kayıtlar birden çok kaydın birleşimi olduğundan konuşmacı sayısı arttıkça DER yükselir. 30 dk kayıtta iki aşamalı kümeleme DER'i 0,118'den 0,149'a çıkarır; bu, hız ve bellek tasarrufu karşılığında doğruluk kaybıdır. 120 dk ölçümü HekimSefkan/Konusmaci-Tespiti#33 düzeltmesinden önce alınmıştır; düzeltme sonrasında 2 saatlik kayıt bellek sınırına takılmadan çalışır.
