@@ -66,3 +66,43 @@ def test_etiketler_ilk_gorunme_sirasinda():
     X = _iki_kume()[::-1].copy()
     et = kumeleme.kumele(X)
     assert et[0] == 0
+
+
+def test_iki_asamali_kumeleme_ayni_iki_kumeyi_bulur(monkeypatch):
+    r = np.random.default_rng(42)
+    merkezler = np.array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]])
+    X = np.vstack([
+        merkezler[i] + r.normal(scale=0.01, size=(100, 3))
+        for i in range(2)
+    ]).astype(np.float32)
+    tek_asamali = kumeleme.kumele(X, esik=0.5)
+
+    monkeypatch.setattr(kumeleme, "IKI_ASAMA_ESIK", 20)
+    iki_asamali = kumeleme.kumele(X, esik=0.5)
+
+    assert np.array_equal(iki_asamali, tek_asamali)
+
+
+def test_agirlikli_baglanti_pencere_sayisiyla_uyumludur():
+    from scipy.cluster.hierarchy import fcluster, linkage
+    from scipy.spatial.distance import pdist
+
+    merkezler = np.array([[1.0, 0.0], [0.8, 0.6], [-1.0, 0.0]], dtype=np.float32)
+    agirliklar = np.array([4, 1, 1])
+    agirlikli = kumeleme._agirlikli_baglanti(merkezler, agirliklar)
+    yinelenen = np.repeat(merkezler, agirliklar, axis=0)
+    tek_tek = linkage(pdist(yinelenen, metric="cosine"), method="average")
+
+    agirlikli_etiket = fcluster(agirlikli, t=1.9, criterion="distance")
+    tek_tek_etiket = fcluster(tek_tek, t=1.9, criterion="distance")
+    assert agirlikli_etiket[0] == agirlikli_etiket[1]
+    assert agirlikli_etiket[0] != agirlikli_etiket[2]
+    assert len(set(tek_tek_etiket[:5])) == len(set(agirlikli_etiket[:2]))
+    assert tek_tek_etiket[0] != tek_tek_etiket[-1]
+
+
+def test_tahmini_uzaklik_bellegi_asinca_anlasilir_hata(monkeypatch):
+    monkeypatch.setattr(kumeleme, "AHC_BELLEK_LIMITI_BAYT", 1)
+
+    with pytest.raises(ValueError, match="Kümeleme için yaklaşık .*Daha kısa kayıt deneyin"):
+        kumeleme.kumele(np.ones((2, 3), dtype=np.float32))

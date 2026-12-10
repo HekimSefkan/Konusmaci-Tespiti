@@ -100,9 +100,9 @@ def test_bozuk_wav_mesaji(tmp_path):
 
 
 def test_uzun_dosya_mesaji(tmp_path, monkeypatch):
-    monkeypatch.setattr(ses_girdi, "wav_denetle", lambda kaynak, ad=None: 2000.0)  # başlık 2000 sn diyor
+    monkeypatch.setattr(ses_girdi, "wav_denetle", lambda kaynak, ad=None: 8000.0)  # başlık 8000 sn diyor
     durum, *_ = arayuz.arayuz_cikti(_dosya(tmp_path, "uzun.wav"), "ecapa", None, None, None)
-    assert "uzun.wav" in durum and "çok uzun" in durum and "1800" in durum
+    assert "uzun.wav" in durum and "çok uzun" in durum and "7200" in durum
 
 
 def test_bozuk_referans_mesaji(tmp_path):

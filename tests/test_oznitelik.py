@@ -2,6 +2,7 @@
 import builtins
 import sys
 import types
+from contextlib import nullcontext
 
 import numpy as np
 import pytest
@@ -189,3 +190,63 @@ def test_ecapa_vektorleri():
     X = oznitelik.vektorler(ses, 16000, p, "ecapa")
     assert X.shape == (len(p), 192) and X.dtype == np.float32 and np.all(np.isfinite(X))
     assert oznitelik.ecapa_modeli() is oznitelik.ecapa_modeli()  # bir kez yüklenir
+
+
+@pytest.mark.parametrize(("cihaz", "adet", "beklenen", "karisim_adedi"), [
+    ("cpu", 33, [32, 1], 0),
+    ("cuda", 129, [128, 1], 2),
+])
+def test_ecapa_toplu_boyutu_ve_gpu_autocast(monkeypatch, cihaz, adet, beklenen, karisim_adedi):
+    class Tensor:
+        def __init__(self, veri):
+            self.veri = np.asarray(veri)
+
+        def __array__(self, dtype=None):
+            return np.asarray(self.veri, dtype=dtype)
+
+        def __setitem__(self, anahtar, deger):
+            self.veri[anahtar] = np.asarray(deger)
+
+        def __len__(self):
+            return len(self.veri)
+
+        def to(self, _cihaz):
+            return self
+
+        def squeeze(self, eksen):
+            return Tensor(self.veri.squeeze(axis=eksen))
+
+        def cpu(self):
+            return self
+
+        def numpy(self):
+            return self.veri
+
+    toplu_boyutlari = []
+    karisimlar = []
+
+    class Model:
+        mods = types.SimpleNamespace(
+            parameters=lambda: iter([types.SimpleNamespace(device=types.SimpleNamespace(type=cihaz))])
+        )
+
+        def encode_batch(self, dalga, _uzunluk):
+            toplu_boyutlari.append(len(dalga))
+            return Tensor(np.ones((len(dalga), 1, 192), dtype=np.float32))
+
+    torch = types.ModuleType("torch")
+    torch.float16 = "float16"
+    torch.zeros = lambda *shape: Tensor(np.zeros(shape, dtype=np.float32))
+    torch.from_numpy = Tensor
+    torch.no_grad = nullcontext
+    torch.autocast = lambda **kwargs: (karisimlar.append(kwargs) or nullcontext())
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setattr(oznitelik, "ecapa_modeli", lambda: Model())
+
+    X = oznitelik._ecapa_gomme([np.ones(8, dtype=np.float32) for _ in range(adet)])
+
+    assert X.shape == (adet, 192) and X.dtype == np.float32
+    assert toplu_boyutlari == beklenen
+    assert len(karisimlar) == karisim_adedi
+    if cihaz == "cuda":
+        assert all(k == {"device_type": "cuda", "dtype": "float16"} for k in karisimlar)

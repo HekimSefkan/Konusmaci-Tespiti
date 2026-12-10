@@ -3,6 +3,7 @@
 librosa / torch / speechbrain fonksiyon içinde import edilir; pencerele saf Python'dur.
 """
 import os
+from contextlib import nullcontext
 
 import numpy as np
 
@@ -19,6 +20,7 @@ ECAPA_KAYNAK = "speechbrain/spkrec-ecapa-voxceleb"
 ONBELLEK_ORTAM_DEGISKENI = "KT_MODEL_ONBELLEK"
 VARSAYILAN_ONBELLEK = os.path.join(os.path.expanduser("~"), ".cache", "konusmaci-tespiti", "ecapa")
 ECAPA_TOPLU = 32  # bir seferde işlenen pencere sayısı
+ECAPA_TOPLU_GPU = 128
 
 _ecapa = None
 _cpu_yapilandirildi = False
@@ -170,11 +172,13 @@ def _ecapa_gomme(parcalar: list[np.ndarray]) -> np.ndarray:
 
     model = ecapa_modeli()
     cihaz = next(model.mods.parameters()).device
+    gpu = getattr(cihaz, "type", str(cihaz).split(":")[0]) == "cuda"
+    toplu = ECAPA_TOPLU_GPU if gpu else ECAPA_TOPLU
     X = np.zeros((len(parcalar), BOYUT["ecapa"]), dtype=np.float32)
     # Benzer uzunlukları bir araya getir: daha az dolgu.
     sira = sorted(range(len(parcalar)), key=lambda i: len(parcalar[i]))
-    for k in range(0, len(sira), ECAPA_TOPLU):
-        idx = [i for i in sira[k:k + ECAPA_TOPLU] if parcalar[i].size > 0]
+    for k in range(0, len(sira), toplu):
+        idx = [i for i in sira[k:k + toplu] if parcalar[i].size > 0]
         if not idx:
             continue
         en_uzun = max(len(parcalar[i]) for i in idx)
@@ -184,7 +188,11 @@ def _ecapa_gomme(parcalar: list[np.ndarray]) -> np.ndarray:
             p = torch.from_numpy(np.asarray(parcalar[i], dtype=np.float32))
             dalga[j, :len(p)] = p
             uzunluk[j] = len(p) / en_uzun  # SpeechBrain göreli uzunluk ister
-        with torch.no_grad():
+        otomatik_karisim = (
+            torch.autocast(device_type="cuda", dtype=torch.float16)
+            if gpu else nullcontext()
+        )
+        with torch.no_grad(), otomatik_karisim:
             g = model.encode_batch(dalga.to(cihaz), uzunluk.to(cihaz))  # (B, 1, 192)
         X[idx] = g.squeeze(1).cpu().numpy().astype(np.float32)
     return X
