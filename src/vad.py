@@ -6,6 +6,7 @@ import numpy as np
 
 MIN_KONUSMA_MS = 250
 MIN_SESSIZLIK_MS = 300
+SILERO_ESIK = 0.5
 
 _model = None
 
@@ -23,13 +24,24 @@ def _silero_modeli():
     return _model
 
 
-def konusma_bolgeleri(ses: np.ndarray, sr: int) -> list[tuple[float, float]]:
-    """Konuşma olan bölgeleri bulur (Silero VAD; min. konuşma 250 ms, min. sessizlik 300 ms).
+def konusma_bolgeleri(
+    ses: np.ndarray,
+    sr: int,
+    silero_esik: float = SILERO_ESIK,
+    min_konusma_ms: int = MIN_KONUSMA_MS,
+    min_sessizlik_ms: int = MIN_SESSIZLIK_MS,
+) -> list[tuple[float, float]]:
+    """Konuşma bölgelerini bulur; Silero ayarları varsayılan olarak korunur.
 
     Girdi: ses (float32, (n_ornek,), [-1, 1]); sr (Hz, 16000).
+           silero_esik: Silero olasılık eşiği (0-1); min_*_ms süreleri ms.
     Çıktı: [(baslangic_sn, bitis_sn), ...] saniye cinsinden, zamana göre sıralı,
            birbiriyle örtüşmeyen. Konuşma yoksa boş liste.
     """
+    if not 0 <= silero_esik <= 1:
+        raise ValueError(f"silero_esik 0 ile 1 arasında olmalı, verilen {silero_esik}")
+    if min_konusma_ms < 0 or min_sessizlik_ms < 0:
+        raise ValueError("min_konusma_ms ve min_sessizlik_ms negatif olamaz")
     ses = np.ascontiguousarray(ses, dtype=np.float32)
     if ses.size == 0:
         return []
@@ -41,8 +53,9 @@ def konusma_bolgeleri(ses: np.ndarray, sr: int) -> list[tuple[float, float]]:
         torch.from_numpy(ses),
         _silero_modeli(),
         sampling_rate=sr,
-        min_speech_duration_ms=MIN_KONUSMA_MS,
-        min_silence_duration_ms=MIN_SESSIZLIK_MS,
+        threshold=silero_esik,
+        min_speech_duration_ms=min_konusma_ms,
+        min_silence_duration_ms=min_sessizlik_ms,
     )  # örnek indisleri; saniyeye kendimiz çeviriyoruz (yuvarlama kaybı olmasın)
 
     bolgeler: list[tuple[float, float]] = []

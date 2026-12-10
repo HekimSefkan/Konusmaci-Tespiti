@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 # modül -> {fonksiyon: parametre adları}  (docs/arayuz.md ile aynı olmalı)
 SOZLESME = {
     "src.ses_girdi": {"ses_yukle": ["yol", "maks_sure_sn"], "on_isle": ["veri", "sr_girdi"], "wav_denetle": ["kaynak", "ad"]},
-    "src.vad": {"konusma_bolgeleri": ["ses", "sr"]},
+    "src.vad": {"konusma_bolgeleri": ["ses", "sr", "silero_esik", "min_konusma_ms", "min_sessizlik_ms"]},
     "src.oznitelik": {
         "pencerele": ["bolgeler", "pencere_sn", "kaydirma_sn"],
         "vektorler": ["ses", "sr", "pencereler", "yontem"],
@@ -141,9 +141,14 @@ SOZLESME = {
     },
     "src.toplu": {
         "SesKaynagi": ["zip_yol"],
-        "onbellek_anahtarlari": [],
-        "onbellek_yolu": ["onbellek", "tur", "kayit"],
-        "ozellik_al": ["kaynak", "kayit", "onbellek", "yontemler"],
+        "onbellek_anahtarlari": ["silero_esik", "min_konusma_ms", "min_sessizlik_ms"],
+        "onbellek_yolu": [
+            "onbellek", "tur", "kayit", "silero_esik", "min_konusma_ms", "min_sessizlik_ms",
+        ],
+        "ozellik_al": [
+            "kaynak", "kayit", "onbellek", "yontemler", "silero_esik", "min_konusma_ms",
+            "min_sessizlik_ms",
+        ],
         "onbellek_doldur": ["zip_yol", "kayitlar", "onbellek", "yontemler", "gunluk_dizin", "log"],
         "deney_calistir": ["zip_yol", "rttm_dizin", "kayitlar", "deney", "cikti_dizin", "onbellek",
                            "esik", "model_yolu", "mfcc_olcek", "log"],

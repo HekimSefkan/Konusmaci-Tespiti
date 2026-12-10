@@ -6,6 +6,7 @@ Komut satırı (bir iş seçilir):
                       --cikti-dizin C --onbellek O [--esik X | --esikler J] [--model M]
   python -m src.toplu --onbellek-doldur --zip Z --liste L [L ...] --onbellek O [--yontemler mfcc ecapa]
   python -m src.toplu --esik-tara --zip Z --rttm-dizin R --liste L --onbellek O --esikler J
+  python -m src.toplu --e8-tara --zip Z --rttm-dizin R --liste data/bolme/egitim.txt --onbellek O --e8-sonuc J
   python -m src.toplu --model-egit --zip Z --rttm-dizin R --liste L --onbellek O --model M
 
 Sesler zip'ten tek tek belleğe okunur (zip açılmaz). Her kaydın VAD bölgeleri,
@@ -51,6 +52,9 @@ KAYDIRMA_SN = 0.75
 YUZDELIK_SAYISI = 40     # veriden eşik ızgarası: birleşme yüksekliklerinin yüzdelikleri
 GENISLETME_TURU = 3      # en iyi eşik kenara düşerse en çok bu kadar genişletme
 HATA_GUNLUGU = "hata_gunlugu.txt"
+E8_MIN_DESTEK = (0, 1, 2, 3, 4)
+E8_SILERO_ESIK = (0.35, 0.4, 0.5, 0.6)
+E8_MIN_SESSIZLIK_MS = (200, 300, 500)
 
 
 # ---------------------------------------------------------------------------
@@ -155,9 +159,16 @@ class SesKaynagi:
 # Önbellek
 # ---------------------------------------------------------------------------
 
-def onbellek_anahtarlari() -> dict[str, str]:
+def onbellek_anahtarlari(silero_esik: float | None = None,
+                         min_konusma_ms: int | None = None,
+                         min_sessizlik_ms: int | None = None) -> dict[str, str]:
     """Önbellek alt klasör adları; hesaplamayı etkileyen tüm parametreleri içerir."""
-    v = f"v{vad.MIN_KONUSMA_MS}_s{vad.MIN_SESSIZLIK_MS}"
+    esik = vad.SILERO_ESIK if silero_esik is None else silero_esik
+    konusma = vad.MIN_KONUSMA_MS if min_konusma_ms is None else min_konusma_ms
+    sessizlik = vad.MIN_SESSIZLIK_MS if min_sessizlik_ms is None else min_sessizlik_ms
+    v = f"v{konusma}_s{sessizlik}"
+    if (esik, konusma, sessizlik) != (vad.SILERO_ESIK, vad.MIN_KONUSMA_MS, vad.MIN_SESSIZLIK_MS):
+        v += f"_t{esik:g}"
     p = f"p{PENCERE_SN:g}_k{KAYDIRMA_SN:g}_{v}"
     return {
         "vad": v,
@@ -166,17 +177,25 @@ def onbellek_anahtarlari() -> dict[str, str]:
     }
 
 
-def onbellek_yolu(onbellek: str, tur: str, kayit: str) -> str:
+def onbellek_yolu(onbellek: str, tur: str, kayit: str, silero_esik: float | None = None,
+                  min_konusma_ms: int | None = None, min_sessizlik_ms: int | None = None) -> str:
     """{onbellek}/<tur>/<anahtar>/<kayit>.npz; tur: "vad", "mfcc" veya "ecapa"."""
-    return os.path.join(onbellek, tur, onbellek_anahtarlari()[tur], f"{kayit}.npz")
+    return os.path.join(
+        onbellek, tur,
+        onbellek_anahtarlari(silero_esik, min_konusma_ms, min_sessizlik_ms)[tur],
+        f"{kayit}.npz",
+    )
 
 
-def _parametre_yaz(klasor: str, tur: str) -> None:
+def _parametre_yaz(klasor: str, tur: str, vad_ayar: dict | None = None) -> None:
     yol = os.path.join(klasor, "parametreler.json")
     if os.path.exists(yol):
         return
-    p = {"tur": tur, "anahtar": onbellek_anahtarlari()[tur], "sr": ses_girdi.SR,
-         "vad": {"min_konusma_ms": vad.MIN_KONUSMA_MS, "min_sessizlik_ms": vad.MIN_SESSIZLIK_MS}}
+    vad_ayar = vad_ayar or {}
+    p = {"tur": tur, "anahtar": onbellek_anahtarlari(**vad_ayar)[tur], "sr": ses_girdi.SR,
+         "vad": {"silero_esik": vad_ayar.get("silero_esik", vad.SILERO_ESIK),
+                 "min_konusma_ms": vad_ayar.get("min_konusma_ms", vad.MIN_KONUSMA_MS),
+                 "min_sessizlik_ms": vad_ayar.get("min_sessizlik_ms", vad.MIN_SESSIZLIK_MS)}}
     if tur != "vad":
         p["pencere"] = {"pencere_sn": PENCERE_SN, "kaydirma_sn": KAYDIRMA_SN}
     if tur == "mfcc":
@@ -188,10 +207,10 @@ def _parametre_yaz(klasor: str, tur: str) -> None:
         json.dump(p, f, ensure_ascii=False, indent=2)
 
 
-def _npz_yaz(yol: str, tur: str, **diziler) -> None:
+def _npz_yaz(yol: str, tur: str, vad_ayar: dict | None = None, **diziler) -> None:
     klasor = os.path.dirname(yol)
     os.makedirs(klasor, exist_ok=True)
-    _parametre_yaz(klasor, tur)
+    _parametre_yaz(klasor, tur, vad_ayar)
     gecici = yol + ".yaziliyor"
     with open(gecici, "wb") as f:
         np.savez(f, **diziler)
@@ -208,7 +227,9 @@ def _npz_oku(yol: str) -> dict | None:
         return None  # bozuk önbellek: yeniden hesaplanır
 
 
-def ozellik_al(kaynak: SesKaynagi, kayit: str, onbellek: str, yontemler=("mfcc", "ecapa")) -> dict:
+def ozellik_al(kaynak: SesKaynagi, kayit: str, onbellek: str, yontemler=("mfcc", "ecapa"),
+               silero_esik: float | None = None, min_konusma_ms: int | None = None,
+               min_sessizlik_ms: int | None = None) -> dict:
     """Kaydın VAD bölgeleri ve istenen yöntemlerin pencere/vektörleri (önbellekten veya hesaplayarak).
 
     Dönüş: {"bolgeler", "ses_sn", "sure_sn", <yontem>: {"pencereler", "X"}}.
@@ -221,20 +242,25 @@ def ozellik_al(kaynak: SesKaynagi, kayit: str, onbellek: str, yontemler=("mfcc",
             ses_bellek["x"] = kaynak.oku(kayit)
         return ses_bellek["x"]
 
-    yol = onbellek_yolu(onbellek, "vad", kayit)
+    vad_ayar = {
+        "silero_esik": vad.SILERO_ESIK if silero_esik is None else silero_esik,
+        "min_konusma_ms": vad.MIN_KONUSMA_MS if min_konusma_ms is None else min_konusma_ms,
+        "min_sessizlik_ms": vad.MIN_SESSIZLIK_MS if min_sessizlik_ms is None else min_sessizlik_ms,
+    }
+    yol = onbellek_yolu(onbellek, "vad", kayit, **vad_ayar)
     d = _npz_oku(yol)
     if d is None:
         t0 = time.perf_counter()
         x, sr = ses()
-        bolgeler = vad.konusma_bolgeleri(x, sr)
+        bolgeler = vad.konusma_bolgeleri(x, sr, **vad_ayar)
         d = {"bolgeler": np.array(bolgeler, dtype=np.float64).reshape(-1, 2),
              "ses_sn": np.float64(len(x) / sr), "sure_sn": np.float64(time.perf_counter() - t0)}
-        _npz_yaz(yol, "vad", **d)
+        _npz_yaz(yol, "vad", vad_ayar=vad_ayar, **d)
     bolgeler = [(float(a), float(b)) for a, b in d["bolgeler"]]
     sonuc = {"bolgeler": bolgeler, "ses_sn": float(d["ses_sn"]), "sure_sn": float(d["sure_sn"])}
 
     for yontem in yontemler:
-        yol = onbellek_yolu(onbellek, yontem, kayit)
+        yol = onbellek_yolu(onbellek, yontem, kayit, **vad_ayar)
         e = _npz_oku(yol)
         if e is None:
             t0 = time.perf_counter()
@@ -246,7 +272,7 @@ def ozellik_al(kaynak: SesKaynagi, kayit: str, onbellek: str, yontemler=("mfcc",
                 X = np.zeros((0, oznitelik.BOYUT[yontem]), dtype=np.float32)
             e = {"pencereler": np.array(pencereler, dtype=np.float64).reshape(-1, 2),
                  "X": X.astype(np.float32), "sure_sn": np.float64(time.perf_counter() - t0)}
-            _npz_yaz(yol, yontem, **e)
+            _npz_yaz(yol, yontem, vad_ayar=vad_ayar, **e)
         sonuc[yontem] = {"pencereler": [(float(a), float(b)) for a, b in e["pencereler"]],
                          "X": np.asarray(e["X"], dtype=np.float32)}
         sonuc["sure_sn"] += float(e["sure_sn"])
@@ -624,6 +650,71 @@ def esik_tara(zip_yol: str, rttm_dizin: str, kayitlar: list[str], onbellek: str,
     return sonuc
 
 
+def e8_tara(zip_yol: str, rttm_dizin: str, kayitlar: list[str], onbellek: str,
+            min_destekler=E8_MIN_DESTEK, silero_esikler=E8_SILERO_ESIK,
+            min_sessizlikler=E8_MIN_SESSIZLIK_MS, gunluk_dizin: str | None = None,
+            log=_yaz) -> dict:
+    """E8 destek/VAD ızgarasını eğitim kayıtlarında DER, eşitlikte JER ile seçer.
+
+    Her VAD ayarının bölgeleri ve ECAPA vektörleri parametreye özgü .npz
+    önbelleğinde saklanır; aynı VAD ayarında destek değerleri yeniden hesaplama yapmaz.
+    """
+    gunluk_dizin = gunluk_dizin or onbellek
+    satirlar = []
+    hatali = {}
+    for esik in silero_esikler:
+        for sessizlik in min_sessizlikler:
+            veriler = []
+            hata = 0
+            with SesKaynagi(zip_yol) as kaynak:
+                for kayit in kayitlar:
+                    try:
+                        ref = cikti.rttm_oku(_referans_yolu(rttm_dizin, kayit))
+                        oz = ozellik_al(
+                            kaynak, kayit, onbellek, ("ecapa",), silero_esik=esik,
+                            min_sessizlik_ms=sessizlik,
+                        )
+                        veriler.append((kayit, ref, oz))
+                    except Exception as e:
+                        hata += 1
+                        _hata_yaz(gunluk_dizin, f"e8-{esik}-{sessizlik}", kayit, e)
+                        log(f"  HATA {kayit}: {type(e).__name__}: {e}")
+            anahtar = f"{esik:g}/{sessizlik}"
+            hatali[anahtar] = hata
+            if not veriler:
+                continue
+            log(f"E8 VAD eşik={esik:g}, sessizlik={sessizlik} ms: {len(veriler)} kayıt")
+            for destek in min_destekler:
+                hata_sn = ref_sn = 0.0
+                jer = []
+                for kayit, ref, oz in veriler:
+                    segler = ana._hat_segmentleri(
+                        oz["bolgeler"], oz["ecapa"]["pencereler"], oz["ecapa"]["X"],
+                        esik=varsayilanlar.esik("ecapa"), min_destek_pencere=destek,
+                    )
+                    s = degerlendirme._segmentleri_degerlendir(ref, segler, COLLAR, TOLERANS_SN)
+                    hata_sn += s["yanlis_alarm_sn"] + s["kacirilan_sn"] + s["karisiklik_sn"]
+                    ref_sn += s["referans_sn"]
+                    if not math.isnan(s["jer"]):
+                        jer.append(s["jer"])
+                satirlar.append({
+                    "min_destek_pencere": int(destek), "silero_esik": float(esik),
+                    "min_sessizlik_ms": int(sessizlik),
+                    "der": hata_sn / ref_sn if ref_sn > 0 else math.nan,
+                    "jer_ort": float(np.mean(jer)) if jer else math.nan,
+                    "kayit_sayisi": len(veriler), "hatali": hata,
+                })
+    if not satirlar:
+        raise ValueError("E8 taraması için işlenebilen eğitim kaydı yok")
+    en_iyi = min(satirlar, key=lambda r: (
+        np.nan_to_num(r["der"], nan=np.inf),
+        np.nan_to_num(r["jer_ort"], nan=np.inf),
+        r["min_destek_pencere"], r["silero_esik"], r["min_sessizlik_ms"],
+    ))
+    return {"en_iyi": dict(en_iyi), "tarama": satirlar, "hatali": hatali,
+            "kayit_sayisi": len(kayitlar), "tarih": datetime.datetime.now().isoformat(timespec="seconds")}
+
+
 def _json_temiz(x):
     if isinstance(x, float) and math.isnan(x):
         return None
@@ -697,6 +788,7 @@ def main(argv: list[str] | None = None) -> int:
     is_.add_argument("--deney", choices=sorted(DENEYLER), help="çalıştırılacak deney")
     is_.add_argument("--onbellek-doldur", action="store_true", help="yalnızca VAD + öznitelik önbelleği")
     is_.add_argument("--esik-tara", action="store_true", help="AHC eşik taraması -> --esikler dosyası")
+    is_.add_argument("--e8-tara", action="store_true", help="E8 destek/VAD taraması (yalnızca egitim.txt)")
     is_.add_argument("--model-egit", action="store_true", help="değişim modelini eğit -> --model dosyası")
     ap.add_argument("--zip", required=True, help="voxconverse_dev_wav.zip")
     ap.add_argument("--rttm-dizin", help="referans RTTM klasörü (voxconverse/dev)")
@@ -706,6 +798,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--yontemler", nargs="+", default=["mfcc", "ecapa"], choices=["mfcc", "ecapa"])
     ap.add_argument("--esik", type=float, help="AHC eşiği (E2/E4/E5); --esikler'den önceliklidir")
     ap.add_argument("--esikler", help="esikler.json (E2/E4/E5 okur, --esik-tara yazar)")
+    ap.add_argument("--e8-sonuc", help="E8 tarama JSON çıktısı")
     ap.add_argument("--model", help="degisim_modeli.joblib (E5 okur, --model-egit yazar)")
     a = ap.parse_args(argv)
 
@@ -716,6 +809,16 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if s["hatali"] else 0
         if not a.rttm_dizin:
             ap.error("--rttm-dizin gerekli")
+        if a.e8_tara:
+            egitim = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "data", "bolme", "egitim.txt"))
+            if len(a.liste) != 1 or os.path.realpath(a.liste[0]) != egitim:
+                ap.error("--e8-tara yalnızca data/bolme/egitim.txt listesiyle çalışır")
+            if not a.e8_sonuc:
+                ap.error("--e8-tara için --e8-sonuc (çıktı yolu) gerekli")
+            s = e8_tara(a.zip, a.rttm_dizin, kayitlar, a.onbellek, gunluk_dizin=a.cikti_dizin)
+            esikleri_yaz(a.e8_sonuc, s)
+            _yaz(f"Yazıldı: {a.e8_sonuc}  " + json.dumps(s["en_iyi"], ensure_ascii=False))
+            return 1 if any(s["hatali"].values()) else 0
         if a.esik_tara:
             if not a.esikler:
                 ap.error("--esik-tara için --esikler (çıktı yolu) gerekli")

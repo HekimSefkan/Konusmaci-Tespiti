@@ -13,7 +13,7 @@ import warnings
 
 import numpy as np
 
-from . import cikti, kumeleme, oznitelik, ses_girdi, vad, varsayilanlar
+from . import cikti, kumeleme, oznitelik, ses_girdi, sinir, vad, varsayilanlar
 
 MIN_KONUSMA_SN = 1.5  # bundan kısa toplam konuşmada uyarı verilir
 VARSAYILAN_YONTEM = "ecapa"
@@ -82,7 +82,8 @@ def _vektorler_ilerlemeli(ses, sr, pencereler, yontem, ilerleme):
 
 def _hat_ayrintili(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_sayisi: int | None = None,
                    esik: float | None = None, maks_sure_sn: float | None = ses_girdi.MAKS_SURE_SN,
-                   min_destek_pencere: int = 0, ilerleme=None) -> dict:
+                   min_destek_pencere: int = 0, ilerleme=None,
+                   sinir_iyilestirme: bool = False) -> dict:
     """Hattı çalıştırır; segmentlerle birlikte ara bilgileri de döndürür (dosya yazmaz).
 
     esik None ve konuşmacı sayısı verilmemişse yöntemin ayarlanmış eşiği
@@ -124,10 +125,20 @@ def _hat_ayrintili(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_sayisi
     if not pencereler:  # konuşma yok ya da çok kısa: öznitelik aşaması atlandı
         _ilerle(ilerleme, "oznitelik", 1.0, "Ses izi çıkarılacak konuşma yok")
     _ilerle(ilerleme, "kumeleme", 0.0, "Konuşmacılar kümeleniyor")
-    segmentler = _hat_segmentleri(
-        bolgeler, pencereler, X, konusmaci_sayisi, esik,
-        min_destek_pencere,
-    )
+    if sinir_iyilestirme and X is not None and pencereler:
+        if min_destek_pencere:
+            etiketler = kumeleme.kumele_destekli(X, konusmaci_sayisi, esik, min_destek_pencere)
+        else:
+            etiketler = kumeleme.kumele(X, konusmaci_sayisi, esik)
+        segmentler = cikti.segmentleri_birlestir(pencereler, etiketler)
+        segmentler = sinir.sinirlari_iyilestir(
+            ses, sr, pencereler, etiketler, segmentler, X if yontem == "ecapa" else None,
+        )
+    else:
+        segmentler = _hat_segmentleri(
+            bolgeler, pencereler, X, konusmaci_sayisi, esik,
+            min_destek_pencere,
+        )
     t4 = time.perf_counter()
     _ilerle(ilerleme, "kumeleme", 1.0, "Kümeleme tamamlandı")
     sureler = {"okuma": t1 - t0, "vad": t2 - t1, "oznitelik": t3 - t2, "kumeleme": t4 - t3}
@@ -153,17 +164,24 @@ def segmentleri_hesapla(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_s
     return r["segmentler"], r["ses_sn"]
 
 
-def _segmentleri_hesapla_destekli(girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere):
-    r = _hat_ayrintili(girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere)
+def _segmentleri_hesapla_destekli(girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere,
+                                  sinir_iyilestirme=False):
+    r = _hat_ayrintili(girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere,
+                       sinir_iyilestirme=sinir_iyilestirme)
     return r["segmentler"], r["ses_sn"]
 
 
 def calistir(girdi: str, cikti_yolu: str, yontem: str, konusmaci_sayisi: int | None,
-             esik: float | None = None, maks_sure_sn: float | None = ses_girdi.MAKS_SURE_SN) -> None:
+             esik: float | None = None, maks_sure_sn: float | None = ses_girdi.MAKS_SURE_SN,
+             sinir_iyilestirme: bool = False) -> None:
     """Hattı sırayla çalıştırır (segmentleri_hesapla), RTTM yazar ve tabloyu basar."""
-    dosya_id = os.path.splitext(os.path.basename(girdi))[0]
-    segmentler, _ = segmentleri_hesapla(girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn)
-    _rttm_yaz_ve_goster(segmentler, girdi, cikti_yolu)
+    if sinir_iyilestirme:
+        r = _hat_ayrintili(girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, 0,
+                           sinir_iyilestirme=True)
+        _rttm_yaz_ve_goster(r["segmentler"], girdi, cikti_yolu)
+    else:
+        segmentler, _ = segmentleri_hesapla(girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn)
+        _rttm_yaz_ve_goster(segmentler, girdi, cikti_yolu)
 
 
 def _rttm_yaz_ve_goster(segmentler, girdi, cikti_yolu):
@@ -176,9 +194,9 @@ def _rttm_yaz_ve_goster(segmentler, girdi, cikti_yolu):
 
 
 def _calistir_destekli(girdi, cikti_yolu, yontem, konusmaci_sayisi, esik, maks_sure_sn,
-                       min_destek_pencere):
+                       min_destek_pencere, sinir_iyilestirme=False):
     segmentler, _ = _segmentleri_hesapla_destekli(
-        girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere
+        girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere, sinir_iyilestirme
     )
     _rttm_yaz_ve_goster(segmentler, girdi, cikti_yolu)
 
@@ -192,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--konusmaci-sayisi", type=int, default=None, help="biliniyorsa konuşmacı sayısı")
     ap.add_argument("--min-destek-pencere", type=int, default=0,
                     help="otomatik kümelemede en çok bu pencereli kümeleri yakın ana kümeye birleştir (varsayılan: 0, kapalı)")
+    ap.add_argument("--sinir-iyilestirme", action="store_true",
+                    help="ECAPA ile konuşmacı değişim sınırlarını iyileştir (varsayılan: kapalı)")
     ap.add_argument("--esik", type=float, default=None, help="AHC kosinüs mesafesi eşiği (verilmezse yönteme göre src/varsayilanlar.json)")
     ap.add_argument("--maks-sure", type=float, default=ses_girdi.MAKS_SURE_SN,
                     help=f"en uzun girdi süresi, sn (varsayılan {ses_girdi.MAKS_SURE_SN}; 0 = sınırsız)")
@@ -206,10 +226,11 @@ def main(argv: list[str] | None = None) -> int:
         if a.min_destek_pencere:
             _calistir_destekli(
                 a.girdi, a.cikti, a.yontem, a.konusmaci_sayisi, a.esik, maks,
-                a.min_destek_pencere,
+                a.min_destek_pencere, a.sinir_iyilestirme,
             )
         else:
-            calistir(a.girdi, a.cikti, a.yontem, a.konusmaci_sayisi, a.esik, maks)
+            calistir(a.girdi, a.cikti, a.yontem, a.konusmaci_sayisi, a.esik, maks,
+                     a.sinir_iyilestirme)
     except (FileNotFoundError, ValueError) as e:
         print(f"Girdi hatası ({a.girdi}): {e}", file=sys.stderr)
         return 1
