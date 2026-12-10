@@ -1,9 +1,10 @@
 """src/gorsel.py testleri: data/sample RTTM'leri ve sentetik CSV; çıktılar tmp_path'e."""
 import os
+from time import perf_counter
 
 import pytest
 
-from src import cikti, gorsel
+from src import cikti, gorsel, gorsel_etkilesimli
 
 pytest.importorskip("matplotlib")
 
@@ -43,6 +44,28 @@ def test_zaman_cizelgesi_hatalar(tmp_path):
     with pytest.raises(FileNotFoundError):
         gorsel.zaman_cizelgesi(str(tmp_path / "yok.rttm"), os.path.join(ORNEK, "abjxc_tam.rttm"),
                                str(tmp_path / "x.png"))
+
+
+def test_etkilesimli_zaman_cizelgesi_cok_sayida_degisim():
+    pytest.importorskip("plotly")
+
+    seritler = [
+        {"ad": "Referans", "segmentler": [(0, 500, "A")]},
+        {"ad": "Sistem", "segmentler": [(0, 500, "A")]},
+    ]
+    baslangic = perf_counter()
+    fig = gorsel_etkilesimli.zaman_cizelgesi(seritler, iter(range(400)), vurgu=(10, 20))
+    sure = perf_counter() - baslangic
+
+    sekiller = fig.layout.shapes
+    cizgiler = [s for s in sekiller if s.type == "line"]
+    vurgular = [s for s in sekiller if s.type == "rect"]
+    assert len(cizgiler) == 800
+    assert len(vurgular) == 2
+    assert {(s.xref, s.yref) for s in cizgiler} == {("x", "y domain"), ("x2", "y2 domain")}
+    assert all(s.line.dash == "dash" and s.line.color == "rgba(128,128,128,0.75)" for s in cizgiler)
+    assert (vurgular[0].x0, vurgular[0].x1, vurgular[0].fillcolor) == (10, 20, "rgba(255,193,7,0.30)")
+    assert sure < 2
 
 
 def test_pyplot_kullanilmaz(tmp_path):
