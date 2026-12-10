@@ -124,7 +124,7 @@ export function TeknikGorunum({ sonuc, onPencereDinle }: TeknikGorunumProps) {
             </p>
           </div>
         )}
-        <ZamanSeritleri sonuc={sonuc} />
+        <ZamanSeritleri sonuc={sonuc} tema={tema} />
       </section>
 
       <section className={KART} aria-labelledby="benzerlik-baslik">
@@ -264,7 +264,7 @@ function MetrikKart({ ad, deger, yon }: { ad: string; deger: number; yon: string
   );
 }
 
-function ZamanSeritleri({ sonuc }: { sonuc: Sonuc }) {
+function ZamanSeritleri({ sonuc, tema }: { sonuc: Sonuc; tema: "dark" | "light" }) {
   const genislik = 720;
   const x = (zaman: number) => Math.max(0, Math.min(genislik, (zaman / Math.max(0.01, sonuc.sure_sn)) * genislik));
   const serit = (ad: string, segmentler: Segment[], renk: string) => (
@@ -272,7 +272,7 @@ function ZamanSeritleri({ sonuc }: { sonuc: Sonuc }) {
       <span className="text-xs text-[var(--studio-fg-muted)]">{ad}</span>
       <svg viewBox={`0 0 ${genislik} 18`} preserveAspectRatio="none" className="h-5 w-full rounded bg-[var(--studio-bg)]" role="img" aria-label={`${ad} şeridi`}>
         {segmentler.map((segment, i) => (
-          <rect key={`${segment.bas}-${i}`} x={x(segment.bas)} y="2" width={Math.max(1, x(segment.bit) - x(segment.bas))} height="14" rx="3" fill={renk || konusmaciRengiAl(segment.kod, "dark")} opacity="0.82" />
+          <rect key={`${segment.bas}-${i}`} x={x(segment.bas)} y="2" width={Math.max(1, x(segment.bit) - x(segment.bas))} height="14" rx="3" fill={renk || konusmaciRengiAl(segment.kod, tema)} opacity="0.82" />
         ))}
       </svg>
     </div>
@@ -310,13 +310,17 @@ function AsamaGrafik({ sonuc }: { sonuc: Sonuc }) {
       {asamalar.map(([ad, sure], indeks) => (
         <div key={ad} className="grid grid-cols-[7.5rem_minmax(0,1fr)_4rem] items-center gap-2 text-xs">
           <span>{ad}</span>
-          <div className="h-4 rounded bg-[var(--studio-bg)]">
+          <div className="relative h-4 rounded bg-[var(--studio-bg)]">
             <motion.div
-              className="h-full rounded bg-[var(--studio-accent)]"
-              initial={{ width: "0%" }}
-              whileInView={{ width: `${Math.max(1, Math.max(0, sure) / toplam * 100)}%` }}
+              className="absolute h-full origin-left rounded bg-[var(--studio-accent)]"
+              initial={{ scaleX: 0 }}
+              whileInView={{ scaleX: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6, delay: indeks * 0.08 }}
+              style={{
+                left: `${asamalar.slice(0, indeks).reduce((sum, [, onceki]) => sum + Math.max(0, onceki), 0) / toplam * 100}%`,
+                width: `${Math.max(1, Math.max(0, sure) / toplam * 100)}%`,
+              }}
             />
           </div>
           <span className="text-right font-mono-tabular">{sure.toFixed(2)} sn</span>

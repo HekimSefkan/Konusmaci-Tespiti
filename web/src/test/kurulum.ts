@@ -43,6 +43,26 @@ if (typeof window.ResizeObserver === "undefined") {
   };
 }
 
+if (typeof window.IntersectionObserver === "undefined") {
+  window.IntersectionObserver = class IntersectionObserver {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      this.callback(
+        [{ isIntersecting: true, intersectionRatio: 1, target } as IntersectionObserverEntry],
+        this
+      );
+    }
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+    readonly root = null;
+    readonly rootMargin = "0px";
+    readonly thresholds = [0];
+  };
+}
+
 Object.defineProperty(window, "scrollTo", {
   writable: true,
   value: vi.fn(),

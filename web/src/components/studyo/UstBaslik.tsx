@@ -48,6 +48,12 @@ export function UstBaslik() {
         </Link>
 
         <div className="flex shrink-0 items-center gap-2">
+          <Link
+            to="/nasil-calisir"
+            className="rounded-lg px-1.5 py-2 text-xs font-medium text-[var(--studio-fg-muted)] transition-colors hover:text-[var(--studio-fg)] sm:px-2 sm:text-sm"
+          >
+            Nasıl çalışır?
+          </Link>
           {oturumAcik && saglikSorgu.data && (
             <Badge
               variant={saglikSorgu.data.hazir ? "success" : "warn"}

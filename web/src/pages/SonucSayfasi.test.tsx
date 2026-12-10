@@ -160,6 +160,15 @@ describe("Sonuç ekranı", () => {
     expect(screen.getByTestId("ayrintilar-dugmesi")).toHaveAttribute("aria-expanded", "true");
     await user.click(screen.getByTestId("teknik-dugmesi"));
     expect(teknik).not.toHaveAttribute("hidden");
+    const teknikIcerik = await screen.findByTestId("teknik-gorunum");
+    expect(teknikIcerik).toHaveTextContent(
+      "Aynı kişinin ses izleri bir arada toplanıyor"
+    );
+    expect(teknikIcerik).toHaveTextContent("DER");
+    expect(teknikIcerik).toHaveTextContent("Ham RTTM");
+    const nokta = screen.getAllByTestId("gomme-noktasi")[0];
+    await user.click(nokta);
+    await waitFor(() => expect(oynatMock).toHaveBeenCalled());
     await user.click(screen.getByTestId("ayrintilar-dugmesi"));
     expect(ayrintilar).toHaveAttribute("hidden");
 
@@ -171,6 +180,16 @@ describe("Sonuç ekranı", () => {
     }
     await user.keyboard("{Escape}");
     expect(screen.queryByTestId("indir-menusu")).not.toBeInTheDocument();
+  });
+
+  it("Nasıl çalışır sayfası adımları ve sınırlılıkları gösterir", async () => {
+    window.history.pushState({}, "", "/nasil-calisir");
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Nasıl çalışır?" })).toBeInTheDocument();
+    expect(screen.getByText("Her pencere bir ses izine dönüşür")).toBeInTheDocument();
+    expect(screen.getByText("Neleri akılda tutmalı?")).toBeInTheDocument();
+    expect(screen.getByText(/aynı anda konuşursa/)).toBeInTheDocument();
   });
 
   it("tek kişilik kayıtta tek küre gösterir", async () => {
