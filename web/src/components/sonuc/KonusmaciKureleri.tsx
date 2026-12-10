@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Headphones, Pause } from "lucide-react";
 import { motion } from "motion/react";
-import type { KonusmaciBilgisi } from "@/api/sozlesme";
+import type { KonusmaciBilgisi, Sonuc } from "@/api/sozlesme";
 import { Button } from "@/components/ui/button";
+import { KonusmaciAdi } from "@/components/ayrintilar/KonusmaciAdi";
 import { useAzaltilmisHareket } from "@/hooks/useAzaltilmisHareket";
 import { kureCapi, sureYazisi } from "@/lib/konusma";
 import type { SesMotoru } from "@/lib/oynatici";
 import { cn } from "@/lib/utils";
 
 interface KonusmaciKureleriProps {
+  analizKimligi: string;
   konusmacilar: KonusmaciBilgisi[];
   motor: SesMotoru;
   renkBul: (kod: string) => string;
@@ -18,6 +20,7 @@ interface KonusmaciKureleriProps {
   /** "Sesini dinle" ile çalınmakta olan kişi */
   dinlenenKod: string | null;
   onDinle: (kisi: KonusmaciBilgisi) => void;
+  onSonucGuncelle: (sonuc: Sonuc) => void;
 }
 
 function kureAraligi(adet: number): [number, number] {
@@ -44,6 +47,7 @@ function yuzdeYazisi(pay: number): string {
  * Altında animasyonla çizilen halka toplam süreyi ve konuşma payını gösterir.
  */
 export function KonusmaciKureleri({
+  analizKimligi,
   konusmacilar,
   motor,
   renkBul,
@@ -51,6 +55,7 @@ export function KonusmaciKureleri({
   caliyor,
   dinlenenKod,
   onDinle,
+  onSonucGuncelle,
 }: KonusmaciKureleriProps) {
   const azaltilmis = useAzaltilmisHareket();
   const hareketRef = useRef(new Map<string, HTMLElement>());
@@ -191,9 +196,13 @@ export function KonusmaciKureleri({
               </div>
 
               {/* Ad */}
-              <p className="mt-2 w-full truncate text-sm font-semibold text-[var(--studio-fg)]">
-                {kisi.ad}
-              </p>
+              <div className="mt-2 w-full truncate text-sm">
+                <KonusmaciAdi
+                  analizKimligi={analizKimligi}
+                  konusmaci={kisi}
+                  onSonucGuncelle={onSonucGuncelle}
+                />
+              </div>
 
               {/* Halka + süre + pay */}
               <div className="mt-1.5 flex items-center gap-2.5">

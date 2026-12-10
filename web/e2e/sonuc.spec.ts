@@ -86,8 +86,12 @@ test.describe("Sonuç ekranı", () => {
   test("Ayrıntılar, Teknik görünüm ve İndir menüsü çalışır", async ({ page }) => {
     await girisYapVeSonucuAc(page, "ornek-sldwj");
 
-    await page.getByTestId("ayrintilar-dugmesi").click();
+    await page.getByTestId("ayrintilar-dugmesi").focus();
+    await page.keyboard.press("Enter");
     await expect(page.locator("#ayrintilar-alani")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Konuşma bölümleri" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Konuşmacı değişimleri" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /RTTM/ })).toBeVisible();
     await page.getByTestId("teknik-dugmesi").click();
     await expect(page.locator("#teknik-alani")).toBeVisible();
 
@@ -111,6 +115,9 @@ test.describe("Sonuç ekranı", () => {
     await page.getByTestId("dalga-yakinlastir").click();
     await page.getByTestId("dalga-yakinlastir").click();
     await expect(page.getByTestId("renkli-dalga")).toBeVisible();
+    await page.getByTestId("ayrintilar-dugmesi").click();
+    await expect(page.getByTestId("segment-satiri").first()).toBeVisible();
+    expect(await page.getByTestId("segment-satiri").count()).toBeLessThan(40);
   });
 
   test("hareket azaltma tercihinde sonuç yine eksiksiz görünür", async ({ browser }) => {

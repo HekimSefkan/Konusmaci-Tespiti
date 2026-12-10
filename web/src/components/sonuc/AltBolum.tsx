@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Download, FileText, Info, Microscope } from "lucide-react";
 import { analizDisariUrl } from "@/api/istemci";
-import type { DisariBicim } from "@/api/sozlesme";
+import type { DisariBicim, Sonuc } from "@/api/sozlesme";
+import type { SesMotoru } from "@/lib/oynatici";
+import { AyrintilarPaneli } from "@/components/ayrintilar/AyrintilarPaneli";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface AltBolumProps {
   analizKimligi: string;
+  sonuc: Sonuc;
+  motor: SesMotoru;
+  renkBul: (kod: string) => string;
+  aktifIndeks: number;
+  onSonucGuncelle: (sonuc: Sonuc) => void;
 }
 
 const INDIRME_SECENEKLERI: ReadonlyArray<{
@@ -23,7 +30,14 @@ const INDIRME_SECENEKLERI: ReadonlyArray<{
  * Sonucun en altı: etiketlerin kimlik olmadığını söyleyen kısa not, katlanır
  * "Ayrıntılar" ve "Teknik görünüm" alanları (şimdilik boş) ve İndir menüsü.
  */
-export function AltBolum({ analizKimligi }: AltBolumProps) {
+export function AltBolum({
+  analizKimligi,
+  sonuc,
+  motor,
+  renkBul,
+  aktifIndeks,
+  onSonucGuncelle,
+}: AltBolumProps) {
   const [ayrintiAcik, setAyrintiAcik] = useState(false);
   const [teknikAcik, setTeknikAcik] = useState(false);
 
@@ -85,7 +99,17 @@ export function AltBolum({ analizKimligi }: AltBolumProps) {
         aria-label="Ayrıntılar"
         hidden={!ayrintiAcik}
       >
-        {ayrintiAcik && <KatlanirAlanGovdesi baslik="Ayrıntılar" />}
+        {ayrintiAcik && (
+          <div className="glass-card rounded-2xl p-4 sm:p-6">
+            <AyrintilarPaneli
+              sonuc={sonuc}
+              motor={motor}
+              renkBul={renkBul}
+              aktifIndeks={aktifIndeks}
+              onSonucGuncelle={onSonucGuncelle}
+            />
+          </div>
+        )}
       </div>
 
       <div
