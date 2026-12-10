@@ -12,9 +12,20 @@ import { cn } from "@/lib/utils";
 interface YenidenAnalizProps {
   sonuc: Sonuc;
   onSonucGuncelle: (sonuc: Sonuc) => void;
+  etkin?: boolean;
+  yerel?: boolean;
+  sunucuKontroluYapiliyor?: boolean;
+  onSunucuKaydiniDenetle?: () => void;
 }
 
-export function YenidenAnaliz({ sonuc, onSonucGuncelle }: YenidenAnalizProps) {
+export function YenidenAnaliz({
+  sonuc,
+  onSonucGuncelle,
+  etkin = true,
+  yerel = false,
+  sunucuKontroluYapiliyor = false,
+  onSunucuKaydiniDenetle,
+}: YenidenAnalizProps) {
   const [konusmaciSayisi, setKonusmaciSayisi] = useState<number | null>(null);
   const [esik, setEsik] = useState<number | null>(sonuc.teknik.esik);
   const azaltilmis = useAzaltilmisHareket();
@@ -48,13 +59,30 @@ export function YenidenAnaliz({ sonuc, onSonucGuncelle }: YenidenAnalizProps) {
         </div>
       </div>
 
+      {yerel && !etkin && (
+        <p className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg-elevated)]/55 px-3 py-2 text-xs text-[var(--studio-fg-muted)]">
+          Yeniden analiz, sunucu kaydı doğrulandıktan sonra kullanılabilir.
+        </p>
+      )}
+
+      {yerel && !etkin && onSunucuKaydiniDenetle && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={sunucuKontroluYapiliyor}
+          onClick={onSunucuKaydiniDenetle}
+        >
+          {sunucuKontroluYapiliyor ? "Sunucu denetleniyor…" : "Sunucu kaydını denetle"}
+        </Button>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5 text-sm text-[var(--studio-fg)]">
           <span className="block font-medium">Konuşmacı sayısı</span>
           <select
             aria-label="Yeniden analiz konuşmacı sayısı"
             value={konusmaciSayisi ?? ""}
-            disabled={yenidenAnaliz.isPending}
+            disabled={!etkin || yenidenAnaliz.isPending}
             onChange={(olay) =>
               setKonusmaciSayisi(olay.target.value ? Number(olay.target.value) : null)
             }
@@ -83,7 +111,7 @@ export function YenidenAnaliz({ sonuc, onSonucGuncelle }: YenidenAnalizProps) {
             max="0.90"
             step="0.01"
             value={esik ?? 0.62}
-            disabled={yenidenAnaliz.isPending}
+            disabled={!etkin || yenidenAnaliz.isPending}
             onChange={(olay) => setEsik(Number(olay.target.value))}
             className="mt-3 w-full accent-[var(--studio-accent)]"
           />
@@ -97,7 +125,7 @@ export function YenidenAnaliz({ sonuc, onSonucGuncelle }: YenidenAnalizProps) {
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
-          disabled={yenidenAnaliz.isPending}
+          disabled={!etkin || yenidenAnaliz.isPending}
           onClick={() => yenidenAnaliz.mutate()}
         >
           {yenidenAnaliz.isPending ? "Yeniden analiz ediliyor…" : "Yeniden analiz et"}
@@ -105,7 +133,7 @@ export function YenidenAnaliz({ sonuc, onSonucGuncelle }: YenidenAnalizProps) {
         <Button
           type="button"
           variant="outline"
-          disabled={yenidenAnaliz.isPending}
+          disabled={!etkin || yenidenAnaliz.isPending}
           onClick={varsayilanaDon}
         >
           <RotateCcw className="h-4 w-4" />

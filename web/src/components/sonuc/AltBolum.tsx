@@ -15,6 +15,10 @@ interface AltBolumProps {
   aktifIndeks: number;
   onSonucGuncelle: (sonuc: Sonuc) => void;
   onPencereDinle: (bas: number, bit: number) => void;
+  yenidenAnalizEtkin: boolean;
+  yerel: boolean;
+  sunucuKontroluYapiliyor: boolean;
+  onSunucuKaydiniDenetle: () => void;
 }
 
 const TeknikGorunum = lazy(() =>
@@ -42,6 +46,10 @@ export function AltBolum({
   aktifIndeks,
   onSonucGuncelle,
   onPencereDinle,
+  yenidenAnalizEtkin,
+  yerel,
+  sunucuKontroluYapiliyor,
+  onSunucuKaydiniDenetle,
 }: AltBolumProps) {
   const [ayrintiAcik, setAyrintiAcik] = useState(false);
   const [teknikAcik, setTeknikAcik] = useState(false);
@@ -112,6 +120,10 @@ export function AltBolum({
               renkBul={renkBul}
               aktifIndeks={aktifIndeks}
               onSonucGuncelle={onSonucGuncelle}
+              yenidenAnalizEtkin={yenidenAnalizEtkin}
+              yerel={yerel}
+              sunucuKontroluYapiliyor={sunucuKontroluYapiliyor}
+              onSunucuKaydiniDenetle={onSunucuKaydiniDenetle}
             />
           </div>
         )}

@@ -27,32 +27,89 @@ import {
 } from "@/lib/konusma";
 import { SesMotoru } from "@/lib/oynatici";
 import { konusmaciRengiAl } from "@/lib/renkler";
+import {
+  gecmisKaydiGetir,
+  gecmisKaydiKaydet,
+  SES_KAYIT_ESIGI,
+  type GecmisKaydi,
+} from "@/lib/gecmis";
 
 interface SonucKonumDurumu {
   ilerlemedenGeldi?: boolean;
+  sesDosyasi?: File;
 }
 
 export function SonucSayfasi() {
   const { id = "" } = useParams();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const yerel = new URLSearchParams(location.search).get("yerel") === "1";
+  const konumDurumu = (location.state as SonucKonumDurumu | null) ?? {};
   const ilerlemedenGeldi =
-    (location.state as SonucKonumDurumu | null)?.ilerlemedenGeldi === true;
+    konumDurumu.ilerlemedenGeldi === true;
+  const [sunucuKontrolu, setSunucuKontrolu] = useState<{
+    id: string;
+    varMi: boolean;
+    denetleniyor: boolean;
+  }>({ id: "", varMi: false, denetleniyor: false });
 
-  const sorgu = useQuery({
+  const sunucuSorgu = useQuery({
     queryKey: ["analiz", id],
     queryFn: () => analizSonucuGetir(id),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !yerel,
     // 404 gibi istemci hatalarında yeniden denemenin anlamı yok
     retry: (deneme, hata) =>
       !(hata instanceof ApiIstemciHatasi && hata.durum < 500) && deneme < 2,
   });
+  const yerelSorgu = useQuery({
+    queryKey: ["yerel-analiz", id],
+    queryFn: async () => {
+      const kayit = await gecmisKaydiGetir(id);
+      if (!kayit) throw new Error("Bu analiz tarayıcı geçmişinde bulunamadı.");
+      return kayit;
+    },
+    enabled: Boolean(id) && yerel,
+    retry: false,
+  });
+  const sunucuKaydiniDenetle = useCallback(async () => {
+    setSunucuKontrolu({ id, varMi: false, denetleniyor: true });
+    try {
+      await analizSonucuGetir(id);
+      setSunucuKontrolu({ id, varMi: true, denetleniyor: false });
+    } catch {
+      setSunucuKontrolu({ id, varMi: false, denetleniyor: false });
+    }
+  }, [id]);
+  const sonuc = yerel ? yerelSorgu.data?.sonuc : sunucuSorgu.data;
+  const hata = yerel ? yerelSorgu.error : sunucuSorgu.error;
+  const yukleniyor = yerel ? yerelSorgu.isLoading : sunucuSorgu.isLoading;
+  const hataVar = yerel ? yerelSorgu.isError : sunucuSorgu.isError;
+  const sonucRefetch = yerel ? yerelSorgu.refetch : sunucuSorgu.refetch;
+  const ses = yerel
+    ? yerelSorgu.data?.ses
+    : konumDurumu.sesDosyasi?.size !== undefined &&
+        konumDurumu.sesDosyasi.size < SES_KAYIT_ESIGI
+      ? konumDurumu.sesDosyasi
+      : undefined;
+
+  useEffect(() => {
+    if (!yerel && sonuc) {
+      void gecmisKaydiKaydet(sonuc, konumDurumu.sesDosyasi).catch(() => {});
+    }
+  }, [konumDurumu.sesDosyasi, sonuc, yerel]);
+
   const sonucGuncelle = useCallback(
-    (sonuc: Sonuc) => queryClient.setQueryData(["analiz", id], sonuc),
-    [id, queryClient]
+    (yeniSonuc: Sonuc) => {
+      queryClient.setQueryData(["analiz", id], yeniSonuc);
+      queryClient.setQueryData<GecmisKaydi>(["yerel-analiz", id], (onceki) =>
+        onceki ? { ...onceki, sonuc: yeniSonuc } : onceki
+      );
+      void gecmisKaydiKaydet(yeniSonuc, ses).catch(() => {});
+    },
+    [id, queryClient, ses]
   );
 
-  if (sorgu.isLoading) {
+  if (yukleniyor) {
     return (
       <main className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
         <p
@@ -67,20 +124,22 @@ export function SonucSayfasi() {
   }
 
   // Analiz hâlâ çalışıyorsa (ör. eski bir bağlantı) sonuç yerine canlı ilerleme gösterilir
-  if (sorgu.error instanceof ApiIstemciHatasi && sorgu.error.kod === "HENUZ_HAZIR") {
+  if (hata instanceof ApiIstemciHatasi && hata.kod === "HENUZ_HAZIR") {
     return <Navigate to={`/analiz/${encodeURIComponent(id)}/ilerleme`} replace />;
   }
 
-  if (sorgu.isError || !sorgu.data) {
+  if (hataVar || !sonuc) {
     const mesaj =
-      sorgu.error instanceof ApiIstemciHatasi
-        ? sorgu.error.message
+      hata instanceof ApiIstemciHatasi
+        ? hata.message
+        : hata instanceof Error
+          ? hata.message
         : "Sonuç alınamadı. Lütfen yeniden deneyin.";
     // Ağ kesintisi ve sunucu hatası geçicidir; kayıt bulunamadı gibi hatalar için tekrar denemek anlamsız
     const tekrarDenenebilir =
-      !(sorgu.error instanceof ApiIstemciHatasi) ||
-      sorgu.error.durum === 0 ||
-      sorgu.error.durum >= 500;
+      !(hata instanceof ApiIstemciHatasi) ||
+      hata.durum === 0 ||
+      hata.durum >= 500;
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6">
         <Card role="alert" data-testid="sonuc-hata" className="space-y-4 p-6">
@@ -95,7 +154,7 @@ export function SonucSayfasi() {
           </div>
           <div className="flex flex-wrap gap-2">
             {tekrarDenenebilir && (
-              <Button type="button" onClick={() => void sorgu.refetch()}>
+              <Button type="button" onClick={() => void sonucRefetch()}>
                 Yeniden dene
               </Button>
             )}
@@ -113,8 +172,15 @@ export function SonucSayfasi() {
 
   return (
     <SonucSahnesi
-      key={sorgu.data.id}
-      sonuc={sorgu.data}
+      key={sonuc.id}
+      sonuc={sonuc}
+      yerel={yerel}
+      ses={ses}
+      yenidenAnalizEtkin={!yerel || (sunucuKontrolu.id === id && sunucuKontrolu.varMi)}
+      sunucuKontroluYapiliyor={
+        sunucuKontrolu.id === id && sunucuKontrolu.denetleniyor
+      }
+      onSunucuKaydiniDenetle={sunucuKaydiniDenetle}
       ilerlemedenGeldi={ilerlemedenGeldi}
       onSonucGuncelle={sonucGuncelle}
     />
@@ -123,10 +189,20 @@ export function SonucSayfasi() {
 
 function SonucSahnesi({
   sonuc,
+  yerel,
+  ses,
+  yenidenAnalizEtkin,
+  sunucuKontroluYapiliyor,
+  onSunucuKaydiniDenetle,
   ilerlemedenGeldi,
   onSonucGuncelle,
 }: {
   sonuc: Sonuc;
+  yerel: boolean;
+  ses?: Blob;
+  yenidenAnalizEtkin: boolean;
+  sunucuKontroluYapiliyor: boolean;
+  onSunucuKaydiniDenetle: () => void;
   ilerlemedenGeldi: boolean;
   onSonucGuncelle: (sonuc: Sonuc) => void;
 }) {
@@ -147,19 +223,18 @@ function SonucSahnesi({
   const [motor, setMotor] = useState<SesMotoru | null>(null);
   const sesKabiRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    const yeni = new SesMotoru(
-      analizSesUrl(sonuc.id),
-      apiTabanUrlAl() !== ""
-    );
+    const sesUrl = ses ? URL.createObjectURL(ses) : yerel ? "" : analizSesUrl(sonuc.id);
+    const yeni = new SesMotoru(sesUrl, !ses && !yerel && apiTabanUrlAl() !== "");
     yeni.ses.dataset.testid = "ana-ses";
     sesKabiRef.current?.appendChild(yeni.ses);
     setMotor(yeni);
     return () => {
       yeni.yoket();
       yeni.ses.remove();
+      if (sesUrl.startsWith("blob:")) URL.revokeObjectURL(sesUrl);
       setMotor(null);
     };
-  }, [sonuc.id]);
+  }, [ses, sonuc.id, yerel]);
 
   const [caliyor, setCaliyor] = useState(false);
   const [aktifIndeks, setAktifIndeks] = useState(-1);
@@ -235,6 +310,14 @@ function SonucSahnesi({
       </div>
 
       <AcilisSahnesi sonuc={sonuc} />
+      {yerel && !ses && (
+        <p
+          data-testid="gecmis-ses-yok"
+          className="mt-4 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg-elevated)]/55 px-4 py-3 text-sm text-[var(--studio-fg-muted)]"
+        >
+          Ses bu cihazda saklanmadı.
+        </p>
+      )}
 
       {motor && (
         <>
@@ -302,6 +385,10 @@ function SonucSahnesi({
               renkBul={renkBul}
               aktifIndeks={aktifIndeks}
               onSonucGuncelle={onSonucGuncelle}
+              yenidenAnalizEtkin={yenidenAnalizEtkin}
+              yerel={yerel}
+              sunucuKontroluYapiliyor={sunucuKontroluYapiliyor}
+              onSunucuKaydiniDenetle={onSunucuKaydiniDenetle}
               onPencereDinle={(bas, bit) => {
                 if (!motor) return;
                 setDinlenenKod(null);

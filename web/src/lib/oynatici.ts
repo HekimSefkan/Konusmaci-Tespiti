@@ -61,7 +61,7 @@ export class SesMotoru {
     this.ses = new Audio();
     this.ses.preload = "metadata";
     if (caprazKaynak) this.ses.crossOrigin = "use-credentials";
-    this.ses.src = url;
+    if (url) this.ses.src = url;
 
     const durumOlayi = () => {
       this.durumuBildir();

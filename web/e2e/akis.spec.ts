@@ -57,6 +57,28 @@ test.describe("Konuşmacı Tespiti E2E: Yükleme → İlerleme → Tamam", () =>
     await expect(page.getByTestId("sonuc-sahnesi")).toBeVisible();
     await expect(page.getByTestId("ozet-cumlesi")).toContainText("3 kişi konuşuyor");
     await expect(page.getByText("sldwj_000.0-090.0.wav")).toBeVisible();
+
+    await page.getByTestId("gecmis-dugmesi").click();
+    const gecmisKarti = page.getByTestId("gecmis-kaydi");
+    await expect(gecmisKarti).toContainText("sldwj_000.0-090.0.wav");
+
+    await page.goto("/");
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Kim, ne zaman konuştu?" })
+    ).toBeVisible();
+    await page.getByTestId("gecmis-dugmesi").click();
+    await expect(page.getByTestId("gecmis-kaydi")).toHaveCount(1);
+    await page.getByTestId("gecmis-kaydi-ac").click();
+    await expect(page).toHaveURL(/\/analiz\/[^/]+\?yerel=1$/);
+    await expect(page.getByTestId("sonuc-sahnesi")).toBeVisible();
+    await expect(page.getByTestId("ozet-cumlesi")).toContainText("3 kişi konuşuyor");
+    await expect(page.getByTestId("gecmis-ses-yok")).toBeVisible();
+    await page.getByTestId("ayrintilar-dugmesi").click();
+    const yenidenAnaliz = page.getByRole("button", { name: "Yeniden analiz et" });
+    await expect(yenidenAnaliz).toBeDisabled();
+    await page.getByRole("button", { name: "Sunucu kaydını denetle" }).click();
+    await expect(yenidenAnaliz).toBeDisabled();
   });
 
   test("bozuk dosya adında SSE hata kartını ve çözüm önerilerini gösterir", async ({
@@ -81,5 +103,35 @@ test.describe("Konuşmacı Tespiti E2E: Yükleme → İlerleme → Tamam", () =>
       timeout: 10_000,
     });
     await expect(page.getByText(/Önerilen adımlar/i)).toBeVisible();
+  });
+
+  test("50 MB altındaki yüklenmiş sesi geçmişte saklar ve yerel oynatıcıya bağlar", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByLabel("Erişim Şifresi").fill("demo-giris");
+    await page.getByTestId("giris-dugmesi").click();
+
+    await page.getByTestId("ses-dosya-girdi").setInputFiles({
+      name: "gecmis_ses.wav",
+      mimeType: "audio/wav",
+      buffer: Buffer.alloc(8192),
+    });
+    await page.getByTestId("analiz-et-dugmesi").click();
+    await expect(page).toHaveURL(/\/analiz\/[^/]+$/, { timeout: 15_000 });
+    await expect(page.getByTestId("sonuc-sahnesi")).toBeVisible();
+
+    await page.getByTestId("gecmis-dugmesi").click();
+    await expect(page.getByTestId("gecmis-kaydi")).toContainText("gecmis_ses.wav");
+    await page.getByTestId("gecmis-kaydi-ac").click();
+    await expect(page.getByTestId("sonuc-sahnesi")).toBeVisible();
+    await expect(page.getByTestId("gecmis-ses-yok")).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page
+          .locator('[data-testid="ana-ses"]')
+          .evaluate((audio) => (audio as HTMLAudioElement).src)
+      )
+      .toMatch(/^blob:/);
   });
 });

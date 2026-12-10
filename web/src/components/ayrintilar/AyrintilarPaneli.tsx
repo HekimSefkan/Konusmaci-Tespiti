@@ -12,6 +12,10 @@ interface AyrintilarPaneliProps {
   renkBul: (kod: string) => string;
   aktifIndeks: number;
   onSonucGuncelle: (sonuc: Sonuc) => void;
+  yenidenAnalizEtkin: boolean;
+  yerel: boolean;
+  sunucuKontroluYapiliyor: boolean;
+  onSunucuKaydiniDenetle: () => void;
 }
 
 export function AyrintilarPaneli({
@@ -20,6 +24,10 @@ export function AyrintilarPaneli({
   renkBul,
   aktifIndeks,
   onSonucGuncelle,
+  yenidenAnalizEtkin,
+  yerel,
+  sunucuKontroluYapiliyor,
+  onSunucuKaydiniDenetle,
 }: AyrintilarPaneliProps) {
   return (
     <div className="space-y-7">
@@ -65,7 +73,14 @@ export function AyrintilarPaneli({
         motor={motor}
         renkBul={renkBul}
       />
-      <YenidenAnaliz sonuc={sonuc} onSonucGuncelle={onSonucGuncelle} />
+      <YenidenAnaliz
+        sonuc={sonuc}
+        onSonucGuncelle={onSonucGuncelle}
+        etkin={yenidenAnalizEtkin}
+        yerel={yerel}
+        sunucuKontroluYapiliyor={sunucuKontroluYapiliyor}
+        onSunucuKaydiniDenetle={onSunucuKaydiniDenetle}
+      />
       <IndirmeKartlari analizKimligi={sonuc.id} />
     </div>
   );

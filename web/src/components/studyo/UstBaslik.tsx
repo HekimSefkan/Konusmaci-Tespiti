@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { saglikGetir } from "@/api/istemci";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { GecmisPaneli } from "@/components/studyo/GecmisPaneli";
 import { useOturum } from "@/context/OturumContext";
 import { useTema } from "@/context/TemaContext";
 
@@ -73,6 +74,8 @@ export function UstBaslik() {
               </span>
             </Badge>
           )}
+
+          {oturumAcik && <GecmisPaneli />}
 
           <Button
             type="button"
