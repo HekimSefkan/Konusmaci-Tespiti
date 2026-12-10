@@ -27,20 +27,41 @@ class ApiHatasi(Exception):
         self.durum, self.kod, self.mesaj = durum, kod, mesaj
 
 
+def _ortam_acik(ad: str) -> bool | None:
+    """Ortam değişkeni 1/true/yes/evet ise True, 0/false/no/hayir ise False, yoksa None."""
+    deger = os.environ.get(ad, "").strip().lower()
+    if deger in {"1", "true", "yes", "evet"}:
+        return True
+    if deger in {"0", "false", "no", "hayir", "hayır"}:
+        return False
+    return None
+
+
+def hat_ayarlari(yontem: str, konusmaci_sayisi: int | None) -> dict:
+    """API'nin hat ayarı: varsayilanlar.json'daki seçilen E4+E8+E7.
+
+    KT_HAT=e4 eski E4 davranışını verir; KT_SINIR_IYILESTIRME=0/1 yalnızca sınır iyileştirmeyi değiştirir.
+    """
+    e4 = os.environ.get("KT_HAT", "").strip().lower() == "e4"
+    return ana.hat_ayarlari(yontem, konusmaci_sayisi, e4, sinir_iyilestirme=_ortam_acik("KT_SINIR_IYILESTIRME"))
+
+
 def varsayilan_hat(yol, yontem, konusmaci_sayisi, esik, ilerleme):
-    """Gerçek hat; KT_SINIR_IYILESTIRME=1 ile sınır iyileştirme açılabilir."""
-    sinir_iyilestirme = os.environ.get("KT_SINIR_IYILESTIRME", "").strip().lower() in {
-        "1", "true", "yes", "evet",
-    }
+    """Gerçek hat; seçilen E4+E8+E7 yapılandırmasıyla (KT_HAT=e4 ile eski davranış, KT_SINIR_IYILESTIRME=0/1)."""
+    ayar = hat_ayarlari(yontem, konusmaci_sayisi)
     return ana._hat_ayrintili(
-        yol, yontem, konusmaci_sayisi, esik, ses_girdi.MAKS_SURE_SN, 0, ilerleme,
-        sinir_iyilestirme=sinir_iyilestirme,
+        yol, yontem, konusmaci_sayisi, esik, ses_girdi.MAKS_SURE_SN, ayar.pop("min_destek_pencere"), ilerleme,
+        **ayar,
     )
 
 
-def varsayilan_kumele(bolgeler, pencereler, X, konusmaci_sayisi, esik):
-    """Gerçek kümeleme adımı (main._hat_segmentleri)."""
-    return ana._hat_segmentleri(bolgeler, pencereler, X, konusmaci_sayisi, esik)
+def varsayilan_kumele(bolgeler, pencereler, X, konusmaci_sayisi, esik, *, ses=None, sr=None,
+                     yontem=ana.VARSAYILAN_YONTEM):
+    """Gerçek kümeleme adımı: /yeniden de ilk analizle aynı ayarı (küme destek sınırı, sınır iyileştirme) kullanır."""
+    ayar = hat_ayarlari(yontem, konusmaci_sayisi)
+    sinir = ayar["sinir_iyilestirme"] and ses is not None and sr is not None
+    return ana.segmentleri_kumele(bolgeler, pencereler, X, konusmaci_sayisi, esik, ses, sr, yontem,
+                                  ayar["min_destek_pencere"], sinir)
 
 
 def modelleri_isit() -> None:
@@ -189,7 +210,8 @@ class Isleyici:
             if esik is None and konusmaci_sayisi is None:
                 kullanilan = varsayilanlar.esik(kayit.yontem)
             t0 = time.perf_counter()
-            segmentler = self.kumele(ham["bolgeler"], ham["pencereler"], ham["X"], konusmaci_sayisi, kullanilan)
+            segmentler = self.kumele(ham["bolgeler"], ham["pencereler"], ham["X"], konusmaci_sayisi, kullanilan,
+                                     ses=ham["ses"], sr=ham["sr"], yontem=kayit.yontem)
             kumeleme_sn = time.perf_counter() - t0
             sureler = dict(ham["sureler"])
             sureler["kumeleme"] = kumeleme_sn

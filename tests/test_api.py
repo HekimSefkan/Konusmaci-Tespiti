@@ -17,28 +17,51 @@ from src.api.uygulama import create_app
 SIRA = ["hazirlik", "okuma", "vad", "oznitelik", "kumeleme"]
 
 
-def test_api_sinir_iyilestirme_ayarini_hatta_aktarir(monkeypatch):
+def _hat_ayarini_yakala(monkeypatch, yontem="ecapa", konusmaci_sayisi=None):
     from src import main as ana
 
     alinan = {}
-    monkeypatch.setenv("KT_SINIR_IYILESTIRME", "1")
-    monkeypatch.setattr(ana, "_hat_ayrintili", lambda *a, **kw: alinan.update(kw) or {})
-
-    isleyici.varsayilan_hat("ses.wav", "ecapa", None, None, None)
-
-    assert alinan["sinir_iyilestirme"] is True
+    monkeypatch.setattr(ana, "_hat_ayrintili", lambda *a, **kw: alinan.update(kw, konum=a) or {})
+    isleyici.varsayilan_hat("ses.wav", yontem, konusmaci_sayisi, None, None)
+    return alinan
 
 
-def test_api_sinir_iyilestirme_varsayilan_kapali(monkeypatch):
-    from src import main as ana
-
-    alinan = {}
+def test_api_varsayilan_secilen_yapilandirma(monkeypatch):
+    monkeypatch.delenv("KT_HAT", raising=False)
     monkeypatch.delenv("KT_SINIR_IYILESTIRME", raising=False)
-    monkeypatch.setattr(ana, "_hat_ayrintili", lambda *a, **kw: alinan.update(kw) or {})
+    alinan = _hat_ayarini_yakala(monkeypatch)
+    assert alinan["konum"][5] == 4  # min_destek_pencere
+    assert (alinan["silero_esik"], alinan["min_sessizlik_ms"], alinan["sinir_iyilestirme"]) == (0.4, 300, True)
 
-    isleyici.varsayilan_hat("ses.wav", "ecapa", None, None, None)
 
-    assert alinan["sinir_iyilestirme"] is False
+def test_api_konusmaci_sayisi_verilince_destek_kapali(monkeypatch):
+    monkeypatch.delenv("KT_HAT", raising=False)
+    alinan = _hat_ayarini_yakala(monkeypatch, konusmaci_sayisi=3)
+    assert alinan["konum"][5] == 0 and alinan["sinir_iyilestirme"] is True
+
+
+def test_api_kt_hat_e4_eski_davranis(monkeypatch):
+    monkeypatch.setenv("KT_HAT", "e4")
+    monkeypatch.delenv("KT_SINIR_IYILESTIRME", raising=False)
+    alinan = _hat_ayarini_yakala(monkeypatch)
+    assert alinan["konum"][5] == 0
+    assert (alinan["silero_esik"], alinan["min_sessizlik_ms"], alinan["sinir_iyilestirme"]) == (0.5, 300, False)
+
+
+def test_api_sinir_iyilestirme_ortam_degiskeni_ustune_yazar(monkeypatch):
+    monkeypatch.delenv("KT_HAT", raising=False)
+    monkeypatch.setenv("KT_SINIR_IYILESTIRME", "0")
+    assert _hat_ayarini_yakala(monkeypatch)["sinir_iyilestirme"] is False
+    monkeypatch.setenv("KT_HAT", "e4")
+    monkeypatch.setenv("KT_SINIR_IYILESTIRME", "1")
+    assert _hat_ayarini_yakala(monkeypatch)["sinir_iyilestirme"] is True
+
+
+def test_api_mfcc_eski_davranista_kalir(monkeypatch):
+    monkeypatch.delenv("KT_HAT", raising=False)
+    monkeypatch.delenv("KT_SINIR_IYILESTIRME", raising=False)
+    alinan = _hat_ayarini_yakala(monkeypatch, yontem="mfcc")
+    assert alinan["konum"][5] == 0 and alinan["silero_esik"] == 0.5 and alinan["sinir_iyilestirme"] is False
 
 
 def kur(tmp_path, **ayar):

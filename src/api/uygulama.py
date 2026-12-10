@@ -80,7 +80,8 @@ def create_app(*, hat=None, kumele=None, isinma=VARSAYILAN, cihaz=None, ornek_di
     """API uygulamasını kurar.
 
     hat: (yol, yontem, konusmaci_sayisi, esik, ilerleme) -> main._hat_ayrintili sözlüğü (varsayılan gerçek hat).
-    kumele: (bolgeler, pencereler, X, konusmaci_sayisi, esik) -> segmentler (varsayılan main._hat_segmentleri).
+    kumele: (bolgeler, pencereler, X, konusmaci_sayisi, esik, *, ses, sr, yontem) -> segmentler (varsayılan:
+    isleyici.varsayilan_kumele; hat ile aynı küme destek sınırı ve sınır iyileştirme ayarı).
     isinma: modelleri ısıtan çağrılabilir; ``None`` = ısınma yok (hazir hep True); verilmezse gerçek modeller.
     cihaz: () -> ("gpu"|"cpu", gpu adı | None).
     """

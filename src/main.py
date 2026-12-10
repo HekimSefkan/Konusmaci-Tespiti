@@ -1,7 +1,9 @@
 """Komut satırı: python -m src.main <girdi_ses> -o <cikti.rttm> [--yontem ecapa|mfcc]
 
-Varsayılan yöntem ECAPA (Hafta 4'te en iyi sonuç, E4). Eşik verilmezse yöntemin
-ayarlanmış eşiği (src/varsayilanlar.json) kullanılır; MFCC'de genel ölçek uygulanır.
+Varsayılan yöntem ECAPA. ECAPA'da hat, dev eğitim yarısında seçilen E4+E8+E7 yapılandırmasıyla
+çalışır (src/varsayilanlar.json "hat": VAD eşiği 0,4, küme destek sınırı 4, sınır iyileştirme);
+`--e4` Hafta 4'teki eski davranışı (E4) verir. Eşik verilmezse yöntemin ayarlanmış eşiği
+(src/varsayilanlar.json) kullanılır; MFCC'de genel ölçek uygulanır ve hat eski (E4) davranışta kalır.
 
 Çıkış kodları: 0 başarılı, 1 girdi hatası (bulunamadı/bozuk/desteklenmeyen), 2 iç hata.
 """
@@ -80,10 +82,48 @@ def _vektorler_ilerlemeli(ses, sr, pencereler, yontem, ilerleme):
     return np.vstack(parcalar)
 
 
+def hat_ayarlari(yontem: str = VARSAYILAN_YONTEM, konusmaci_sayisi: int | None = None, e4: bool = False,
+                 **ustune) -> dict:
+    """Hattın VAD, küme destek ve sınır iyileştirme ayarları: varsayilanlar.json'daki seçilen E4+E8+E7.
+
+    Dönüş: {"silero_esik", "min_sessizlik_ms", "min_destek_pencere", "sinir_iyilestirme"} (``_hat_ayrintili``
+    anahtar sözcükleri). e4=True ya da yöntem ECAPA değilse eski E4 davranışı (seçim yalnızca ECAPA
+    için yapıldı). Konuşmacı sayısı verilmişse küme destek sınırı 0'dır (yalnızca otomatik kipte çalışır).
+    ``ustune``: değeri None olmayan anahtarlar seçilen ayarın üstüne yazılır.
+    """
+    ayar = varsayilanlar.hat(e4=e4 or yontem != "ecapa")
+    ayar = {a: ayar[a] for a in varsayilanlar.HAT_ALANLARI}
+    for anahtar, deger in ustune.items():
+        if anahtar not in ayar:
+            raise ValueError(f"bilinmeyen hat ayarı {anahtar!r}")
+        if deger is not None:
+            ayar[anahtar] = deger
+    if konusmaci_sayisi is not None:
+        ayar["min_destek_pencere"] = 0
+    return ayar
+
+
+def segmentleri_kumele(bolgeler, pencereler, X, konusmaci_sayisi, esik, ses, sr,
+                       yontem: str = VARSAYILAN_YONTEM, min_destek_pencere: int = 0,
+                       sinir_iyilestirme: bool = False):
+    """Kümeleme + (isteğe bağlı) küme destek sınırı ve sınır iyileştirme; hattın ve /yeniden'in ortak adımı."""
+    if sinir_iyilestirme and X is not None and pencereler:
+        if min_destek_pencere:
+            etiketler = kumeleme.kumele_destekli(X, konusmaci_sayisi, esik, min_destek_pencere)
+        else:
+            etiketler = kumeleme.kumele(X, konusmaci_sayisi, esik)
+        segmentler = cikti.segmentleri_birlestir(pencereler, etiketler)
+        return sinir.sinirlari_iyilestir(
+            ses, sr, pencereler, etiketler, segmentler, X if yontem == "ecapa" else None,
+        )
+    return _hat_segmentleri(bolgeler, pencereler, X, konusmaci_sayisi, esik, min_destek_pencere)
+
+
 def _hat_ayrintili(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_sayisi: int | None = None,
                    esik: float | None = None, maks_sure_sn: float | None = ses_girdi.MAKS_SURE_SN,
                    min_destek_pencere: int = 0, ilerleme=None,
-                   sinir_iyilestirme: bool = False) -> dict:
+                   sinir_iyilestirme: bool = False, silero_esik: float | None = None,
+                   min_sessizlik_ms: int | None = None) -> dict:
     """Hattı çalıştırır; segmentlerle birlikte ara bilgileri de döndürür (dosya yazmaz).
 
     esik None ve konuşmacı sayısı verilmemişse yöntemin ayarlanmış eşiği
@@ -97,6 +137,9 @@ def _hat_ayrintili(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_sayisi
     ilerleme (isteğe bağlı, varsayılan None): ``ilerleme(ad, oran, metin, **ek)``; ad "okuma", "vad",
     "oznitelik" veya "kumeleme", oran 0-1. VAD bitince ``ek = {"bolgeler": [...]}`` gelir. ECAPA'da
     pencereler ECAPA_ILERLEME_DILIMI'lik dilimlerle işlenir ve her dilimden sonra bildirilir.
+
+    silero_esik ve min_sessizlik_ms (None ise vad.py varsayılanı) VAD ayarlarıdır. Bu işlev yalnızca
+    verilen ayarı uygular; seçilen yapılandırmayı (varsayilanlar.hat) ``hat_ayarlari`` hazırlar.
     """
     if esik is None and konusmaci_sayisi is None:
         esik = varsayilanlar.esik(yontem)
@@ -106,7 +149,9 @@ def _hat_ayrintili(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_sayisi
     t1 = time.perf_counter()
     _ilerle(ilerleme, "okuma", 1.0, "Ses okundu")
     _ilerle(ilerleme, "vad", 0.0, "Konuşma bölgeleri taranıyor")
-    bolgeler = vad.konusma_bolgeleri(ses, sr)
+    vad_ayar = {a: d for a, d in (("silero_esik", silero_esik), ("min_sessizlik_ms", min_sessizlik_ms))
+                if d is not None}
+    bolgeler = vad.konusma_bolgeleri(ses, sr, **vad_ayar)
     t2 = time.perf_counter()
     _ilerle(ilerleme, "vad", 1.0, f"{len(bolgeler)} konuşma bölgesi bulundu", bolgeler=list(bolgeler))
     pencereler, X = [], None
@@ -125,20 +170,10 @@ def _hat_ayrintili(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_sayisi
     if not pencereler:  # konuşma yok ya da çok kısa: öznitelik aşaması atlandı
         _ilerle(ilerleme, "oznitelik", 1.0, "Ses izi çıkarılacak konuşma yok")
     _ilerle(ilerleme, "kumeleme", 0.0, "Konuşmacılar kümeleniyor")
-    if sinir_iyilestirme and X is not None and pencereler:
-        if min_destek_pencere:
-            etiketler = kumeleme.kumele_destekli(X, konusmaci_sayisi, esik, min_destek_pencere)
-        else:
-            etiketler = kumeleme.kumele(X, konusmaci_sayisi, esik)
-        segmentler = cikti.segmentleri_birlestir(pencereler, etiketler)
-        segmentler = sinir.sinirlari_iyilestir(
-            ses, sr, pencereler, etiketler, segmentler, X if yontem == "ecapa" else None,
-        )
-    else:
-        segmentler = _hat_segmentleri(
-            bolgeler, pencereler, X, konusmaci_sayisi, esik,
-            min_destek_pencere,
-        )
+    segmentler = segmentleri_kumele(
+        bolgeler, pencereler, X, konusmaci_sayisi, esik, ses, sr, yontem,
+        min_destek_pencere, sinir_iyilestirme,
+    )
     t4 = time.perf_counter()
     _ilerle(ilerleme, "kumeleme", 1.0, "Kümeleme tamamlandı")
     sureler = {"okuma": t1 - t0, "vad": t2 - t1, "oznitelik": t3 - t2, "kumeleme": t4 - t3}
@@ -165,9 +200,10 @@ def segmentleri_hesapla(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_s
 
 
 def _segmentleri_hesapla_destekli(girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere,
-                                  sinir_iyilestirme=False):
+                                  sinir_iyilestirme=False, silero_esik=None, min_sessizlik_ms=None):
     r = _hat_ayrintili(girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere,
-                       sinir_iyilestirme=sinir_iyilestirme)
+                       sinir_iyilestirme=sinir_iyilestirme, silero_esik=silero_esik,
+                       min_sessizlik_ms=min_sessizlik_ms)
     return r["segmentler"], r["ses_sn"]
 
 
@@ -194,9 +230,10 @@ def _rttm_yaz_ve_goster(segmentler, girdi, cikti_yolu):
 
 
 def _calistir_destekli(girdi, cikti_yolu, yontem, konusmaci_sayisi, esik, maks_sure_sn,
-                       min_destek_pencere, sinir_iyilestirme=False):
+                       min_destek_pencere, sinir_iyilestirme=False, silero_esik=None, min_sessizlik_ms=None):
     segmentler, _ = _segmentleri_hesapla_destekli(
-        girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere, sinir_iyilestirme
+        girdi, yontem, konusmaci_sayisi, esik, maks_sure_sn, min_destek_pencere, sinir_iyilestirme,
+        silero_esik, min_sessizlik_ms,
     )
     _rttm_yaz_ve_goster(segmentler, girdi, cikti_yolu)
 
@@ -208,29 +245,42 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--yontem", choices=["ecapa", "mfcc"], default=VARSAYILAN_YONTEM,
                     help="öznitelik yöntemi (varsayılan: ecapa)")
     ap.add_argument("--konusmaci-sayisi", type=int, default=None, help="biliniyorsa konuşmacı sayısı")
-    ap.add_argument("--min-destek-pencere", type=int, default=0,
-                    help="otomatik kümelemede en çok bu pencereli kümeleri yakın ana kümeye birleştir (varsayılan: 0, kapalı)")
-    ap.add_argument("--sinir-iyilestirme", action="store_true",
-                    help="ECAPA ile konuşmacı değişim sınırlarını iyileştir (varsayılan: kapalı)")
+    ap.add_argument("--e4", action="store_true",
+                    help="eski E4 davranışı: VAD eşiği 0,5, küme birleştirme ve sınır iyileştirme kapalı "
+                         "(varsayılan: src/varsayilanlar.json'daki seçilen E4+E8+E7)")
+    ap.add_argument("--min-destek-pencere", type=int, default=None,
+                    help="otomatik kümelemede en çok bu pencereli kümeleri yakın ana kümeye birleştir "
+                         "(0 kapalı; varsayılan: seçilen yapılandırma)")
+    ap.add_argument("--sinir-iyilestirme", action=argparse.BooleanOptionalAction, default=None,
+                    help="ECAPA ile konuşmacı değişim sınırlarını iyileştir (varsayılan: seçilen yapılandırma)")
+    ap.add_argument("--silero-esik", type=float, default=None,
+                    help="Silero VAD olasılık eşiği, 0-1 (varsayılan: seçilen yapılandırma)")
+    ap.add_argument("--min-sessizlik-ms", type=int, default=None,
+                    help="konuşma bölgelerini ayıran en kısa sessizlik, ms (varsayılan: seçilen yapılandırma)")
     ap.add_argument("--esik", type=float, default=None, help="AHC kosinüs mesafesi eşiği (verilmezse yönteme göre src/varsayilanlar.json)")
     ap.add_argument("--maks-sure", type=float, default=ses_girdi.MAKS_SURE_SN,
                     help=f"en uzun girdi süresi, sn (varsayılan {ses_girdi.MAKS_SURE_SN}; 0 = sınırsız)")
     a = ap.parse_args(argv)
     maks = a.maks_sure if a.maks_sure and a.maks_sure > 0 else None
-    if a.min_destek_pencere < 0:
+    if a.min_destek_pencere is not None and a.min_destek_pencere < 0:
         ap.error("--min-destek-pencere sıfır veya pozitif olmalı")
     if a.min_destek_pencere and a.konusmaci_sayisi is not None:
         ap.error("--min-destek-pencere yalnızca otomatik konuşmacı sayısı kipinde kullanılabilir")
+    if a.silero_esik is not None and not 0 <= a.silero_esik <= 1:
+        ap.error("--silero-esik 0 ile 1 arasında olmalı")
+    if a.min_sessizlik_ms is not None and a.min_sessizlik_ms < 0:
+        ap.error("--min-sessizlik-ms negatif olamaz")
+    ayar = hat_ayarlari(
+        a.yontem, a.konusmaci_sayisi, a.e4, silero_esik=a.silero_esik, min_sessizlik_ms=a.min_sessizlik_ms,
+        min_destek_pencere=a.min_destek_pencere, sinir_iyilestirme=a.sinir_iyilestirme,
+    )
     try:
         oznitelik.cpu_yapilandir()
-        if a.min_destek_pencere:
-            _calistir_destekli(
-                a.girdi, a.cikti, a.yontem, a.konusmaci_sayisi, a.esik, maks,
-                a.min_destek_pencere, a.sinir_iyilestirme,
-            )
-        else:
-            calistir(a.girdi, a.cikti, a.yontem, a.konusmaci_sayisi, a.esik, maks,
-                     a.sinir_iyilestirme)
+        _calistir_destekli(
+            a.girdi, a.cikti, a.yontem, a.konusmaci_sayisi, a.esik, maks,
+            ayar["min_destek_pencere"], ayar["sinir_iyilestirme"], ayar["silero_esik"],
+            ayar["min_sessizlik_ms"],
+        )
     except (FileNotFoundError, ValueError) as e:
         print(f"Girdi hatası ({a.girdi}): {e}", file=sys.stderr)
         return 1

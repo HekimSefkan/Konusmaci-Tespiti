@@ -28,6 +28,8 @@ Geliştirmede Vite `/api` isteklerini `http://127.0.0.1:7860`'a yönlendirir (`w
 | `KT_ORNEK_DIZIN` | Örnek seslerin klasörü (bkz. 3.2). Yoksa örnek listesi boştur. |
 | `KT_MAKS_ANALIZ` | Bellekte tutulan en çok analiz sayısı (varsayılan 20); fazlası (en eski biten) atılır, klasörü silinir. |
 | `KT_MODEL_ONBELLEK` | ECAPA model klasörü (mevcut davranış, `oznitelik.ecapa_modeli`). |
+| `KT_HAT` | Boş (varsayılan) ise hat, `src/varsayilanlar.json`'daki seçilen **E4+E8+E7** yapılandırmasıyla çalışır (VAD eşiği 0,4, küme destek sınırı 4, sınır iyileştirme; `/yeniden` de aynısını kullanır). `e4` eski E4 davranışını verir (VAD eşiği 0,5, birleştirme ve sınır iyileştirme kapalı). Seçim yalnızca ECAPA içindir; MFCC her zaman E4 davranışındadır. Ayrıntı: `docs/deneyler.md`. |
+| `KT_SINIR_IYILESTIRME` | `0`/`1`: yalnızca sınır iyileştirmeyi (E7) kapatır/açar; boşsa `KT_HAT` profilindeki değer geçerlidir. |
 
 ## 2. Genel kurallar
 
