@@ -88,13 +88,25 @@ test.describe("Sonuç ekranı", () => {
 
     await page.getByTestId("ayrintilar-dugmesi").click();
     await expect(page.locator("#ayrintilar-alani")).toBeVisible();
+    await expect(page.getByTestId("teknik-gorunum")).toHaveCount(0);
     await page.getByTestId("teknik-dugmesi").click();
     await expect(page.locator("#teknik-alani")).toBeVisible();
+    await expect(page.getByTestId("teknik-gorunum")).toContainText(
+      "Aynı kişinin ses izleri bir arada toplanıyor"
+    );
+    await expect(page.getByRole("grid", { name: "Konuşmacılar arası benzerlik ısı haritası" })).toBeVisible();
 
     await page.getByTestId("indir-dugmesi").click();
     await expect(page.getByTestId("indir-rttm")).toBeVisible();
     await expect(page.getByTestId("indir-csv")).toBeVisible();
     await expect(page.getByTestId("indir-json")).toBeVisible();
+  });
+
+  test("başlık bağlantısı Nasıl çalışır hikâyesini açar", async ({ page }) => {
+    await girisYapVeSonucuAc(page, "ornek-sldwj");
+    await page.getByRole("link", { name: "Nasıl çalışır?" }).click();
+    await expect(page.getByRole("heading", { name: "Nasıl çalışır?" })).toBeVisible();
+    await expect(page.getByText("Neleri akılda tutmalı?")).toBeVisible();
   });
 
   test("30 dk / 8 kişi / 400 değişimli kayıt akıcı açılır ve yakınlaştırılabilir", async ({

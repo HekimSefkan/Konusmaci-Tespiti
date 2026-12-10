@@ -23,6 +23,14 @@ export function TeknikGorunum({ sonuc, onPencereDinle }: TeknikGorunumProps) {
   const azaltilmis = useAzaltilmisHareket();
   const { tema } = useTema();
   const { teknik } = sonuc;
+  const haritaXAraligi = Math.max(
+    0.1,
+    ...teknik.gomme_haritasi.map((nokta) => Math.abs(nokta.x))
+  );
+  const haritaYAraligi = Math.max(
+    0.1,
+    ...teknik.gomme_haritasi.map((nokta) => Math.abs(nokta.y))
+  );
 
   const rttmKopyala = async () => {
     try {
@@ -60,6 +68,8 @@ export function TeknikGorunum({ sonuc, onPencereDinle }: TeknikGorunumProps) {
                   indeks={indeks}
                   renk={konusmaciRengiAl(nokta.kod, tema)}
                   azaltilmis={azaltilmis}
+                  xAraligi={haritaXAraligi}
+                  yAraligi={haritaYAraligi}
                   onClick={() => onPencereDinle(nokta.bas, nokta.bit)}
                 />
               ))}
@@ -157,7 +167,10 @@ export function TeknikGorunum({ sonuc, onPencereDinle }: TeknikGorunumProps) {
                       initial={azaltilmis ? false : { opacity: 0, scale: 0.75 }}
                       whileInView={{ opacity: 1, scale: 1 }}
                       viewport={{ once: true }}
-                      transition={{ delay: azaltilmis ? 0 : (satir * 5 + sutun) * 0.035 }}
+                      transition={{
+                        delay: azaltilmis ? 0 : (satir * 5 + sutun) * 0.035,
+                        duration: azaltilmis ? 0 : 0.25,
+                      }}
                       className="flex h-12 items-center justify-center rounded-lg border border-[var(--studio-border)] font-mono-tabular text-sm"
                       style={{
                         backgroundColor: `color-mix(in srgb, ${konusmaciRengiAl(kod, tema)} ${Math.max(8, Math.abs(deger) * 60)}%, var(--studio-bg-elevated))`,
@@ -182,7 +195,7 @@ export function TeknikGorunum({ sonuc, onPencereDinle }: TeknikGorunumProps) {
         <p className={SOZLUK}>
           Süreler bu kayıtta ses okuma, konuşma bulma ve ses izlerini gruplama adımlarını gösterir.
         </p>
-        <AsamaGrafik sonuc={sonuc} />
+        <AsamaGrafik sonuc={sonuc} azaltilmis={azaltilmis} />
         <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
           <div><dt className="text-[var(--studio-fg-muted)]">Yöntem</dt><dd>{teknik.yontem}</dd></div>
           <div><dt className="text-[var(--studio-fg-muted)]">Eşik</dt><dd>{teknik.esik}</dd></div>
@@ -214,16 +227,20 @@ function HaritaNoktasi({
   indeks,
   renk,
   azaltilmis,
+  xAraligi,
+  yAraligi,
   onClick,
 }: {
   nokta: GommeNoktasi;
   indeks: number;
   renk: string;
   azaltilmis: boolean;
+  xAraligi: number;
+  yAraligi: number;
   onClick: () => void;
 }) {
-  const x = Math.max(22, Math.min(578, 300 + nokta.x * 115));
-  const y = Math.max(22, Math.min(298, 160 - nokta.y * 115));
+  const x = Math.max(22, Math.min(578, 300 + (nokta.x / xAraligi) * 245));
+  const y = Math.max(22, Math.min(298, 160 - (nokta.y / yAraligi) * 128));
   return (
     <motion.circle
       role="button"
@@ -254,7 +271,7 @@ function HaritaNoktasi({
 }
 
 function MetrikKart({ ad, deger, yon }: { ad: string; deger: number; yon: string }) {
-  const yuzde = ad === "Değişim F1" ? deger * 100 : deger * 100;
+  const yuzde = deger * 100;
   return (
     <div className="rounded-xl border border-[var(--studio-border)] p-3">
       <p className="text-xs text-[var(--studio-fg-muted)]">{ad}</p>
@@ -297,7 +314,13 @@ function ZamanSeritleri({ sonuc, tema }: { sonuc: Sonuc; tema: "dark" | "light" 
   );
 }
 
-function AsamaGrafik({ sonuc }: { sonuc: Sonuc }) {
+function AsamaGrafik({
+  sonuc,
+  azaltilmis,
+}: {
+  sonuc: Sonuc;
+  azaltilmis: boolean;
+}) {
   const asamalar = [
     ["Ses okuma", sonuc.teknik.asama_sureleri.okuma],
     ["Konuşma bölgeleri", sonuc.teknik.asama_sureleri.vad],
@@ -316,7 +339,10 @@ function AsamaGrafik({ sonuc }: { sonuc: Sonuc }) {
               initial={{ scaleX: 0 }}
               whileInView={{ scaleX: 1 }}
               viewport={{ once: true }}
-              transition={{ duration: 0.6, delay: indeks * 0.08 }}
+              transition={{
+                duration: azaltilmis ? 0 : 0.6,
+                delay: azaltilmis ? 0 : indeks * 0.08,
+              }}
               style={{
                 left: `${asamalar.slice(0, indeks).reduce((sum, [, onceki]) => sum + Math.max(0, onceki), 0) / toplam * 100}%`,
                 width: `${Math.max(1, Math.max(0, sure) / toplam * 100)}%`,
