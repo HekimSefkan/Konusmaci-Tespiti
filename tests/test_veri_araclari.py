@@ -11,6 +11,7 @@ from src import cikti
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARAC = os.path.join(KOK, "data", "tools", "rttm_istatistik.py")
+AUDACITY_ARAC = os.path.join(KOK, "data", "tools", "audacity_rttm.py")
 ORNEKLER = sorted(glob.glob(os.path.join(KOK, "data", "sample", "**", "*.rttm"), recursive=True))
 
 # Ortak fonksiyona taşımadan önce aracın verdiği değişim sayıları (regresyon tabanı).
@@ -63,3 +64,55 @@ def test_arac_numpy_olmadan_calisir():
     sonuc = subprocess.run([sys.executable, "-c", kod], capture_output=True, text=True, encoding="utf-8")
     assert sonuc.returncode == 0, sonuc.stderr
     assert "luvfz_113.0-203.0" in sonuc.stdout
+
+
+def test_audacity_etiketleri_rttmye_donusturur(tmp_path):
+    etiketler = tmp_path / "etiketler.txt"
+    cikti_yolu = tmp_path / "kayit.rttm"
+    etiketler.write_text("0.125\t1.5\tspk00\n1.5\t2.75\tspk01\n", encoding="utf-8")
+
+    sonuc = subprocess.run(
+        [
+            sys.executable,
+            AUDACITY_ARAC,
+            str(etiketler),
+            "-o",
+            str(cikti_yolu),
+            "--dosya-id",
+            "kayit",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert cikti_yolu.read_text(encoding="utf-8") == (
+        "SPEAKER kayit 1 0.125 1.375 <NA> <NA> spk00 <NA> <NA>\n"
+        "SPEAKER kayit 1 1.500 1.250 <NA> <NA> spk01 <NA> <NA>\n"
+    )
+
+
+def test_audacity_gecersiz_satirda_satir_numarasini_bildirir(tmp_path):
+    etiketler = tmp_path / "etiketler.txt"
+    cikti_yolu = tmp_path / "kayit.rttm"
+    etiketler.write_text("0\t1\tspk00\nbozuk\t2\tspk01\n", encoding="utf-8")
+
+    sonuc = subprocess.run(
+        [
+            sys.executable,
+            AUDACITY_ARAC,
+            str(etiketler),
+            "-o",
+            str(cikti_yolu),
+            "--dosya-id",
+            "kayit",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert sonuc.returncode != 0
+    assert "2. satır geçersiz" in sonuc.stderr
+    assert "saniye olmalı" in sonuc.stderr
