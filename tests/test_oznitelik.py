@@ -1,8 +1,95 @@
 """src/oznitelik.py testleri. pencerele saf Python; vektorler librosa/speechbrain ister (Colab)."""
+import builtins
+import sys
+import types
+
 import numpy as np
 import pytest
 
 from src import oznitelik
+
+
+# --- CPU iş parçacıkları (PyTorch ayarları sahtelenir) --------------------
+
+def _sahte_torch(monkeypatch, cuda=False):
+    torch = types.ModuleType("torch")
+    torch.cuda = types.SimpleNamespace(is_available=lambda: cuda)
+    torch.threads = 1
+    torch.interop_threads = 1
+    torch.set_num_threads = lambda n: setattr(torch, "threads", n)
+    torch.set_num_interop_threads = lambda n: setattr(torch, "interop_threads", n)
+    torch.get_num_threads = lambda: torch.threads
+    torch.get_num_interop_threads = lambda: torch.interop_threads
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    return torch
+
+
+@pytest.mark.parametrize(("cpu_count", "beklenen"), [(8, 4), (2, 2), (None, 1)])
+def test_cpu_yapilandir_varsayilan_silero_aktarimindan_sonra(monkeypatch, cpu_count, beklenen):
+    monkeypatch.setattr(oznitelik, "_cpu_yapilandirildi", False)
+    monkeypatch.delenv("KT_ECAPA_CPU_THREADS", raising=False)
+    monkeypatch.delenv("KT_ECAPA_CPU_INTEROP_THREADS", raising=False)
+    monkeypatch.setattr(oznitelik.os, "cpu_count", lambda: cpu_count)
+    torch = _sahte_torch(monkeypatch)
+    sira = []
+    import_ = builtins.__import__
+
+    def izlenen_import(ad, *args, **kwargs):
+        sonuc = import_(ad, *args, **kwargs)
+        if ad == "silero_vad":
+            sira.append("silero_vad")
+        return sonuc
+
+    monkeypatch.setitem(sys.modules, "silero_vad", types.ModuleType("silero_vad"))
+    monkeypatch.setattr(builtins, "__import__", izlenen_import)
+    onceki_set = torch.set_num_threads
+
+    def izlenen_ayar(sayi):
+        sira.append(f"threads:{sayi}")
+        onceki_set(sayi)
+
+    torch.set_num_threads = izlenen_ayar
+
+    assert oznitelik.cpu_yapilandir() == {"threads": beklenen, "interop_threads": 1}
+    assert sira == ["silero_vad", f"threads:{beklenen}"]
+
+
+def test_cpu_yapilandir_ortam_degerlerini_kullanir(monkeypatch):
+    monkeypatch.setattr(oznitelik, "_cpu_yapilandirildi", False)
+    monkeypatch.setenv("KT_ECAPA_CPU_THREADS", "2")
+    monkeypatch.setenv("KT_ECAPA_CPU_INTEROP_THREADS", "3")
+    torch = _sahte_torch(monkeypatch)
+    monkeypatch.setitem(sys.modules, "silero_vad", types.ModuleType("silero_vad"))
+
+    assert oznitelik.cpu_yapilandir() == {"threads": 2, "interop_threads": 3}
+    assert torch.threads == 2
+    assert torch.interop_threads == 3
+
+
+def test_cpu_yapilandir_cuda_varken_torch_ayarlarini_degistirmez(monkeypatch):
+    monkeypatch.setattr(oznitelik, "_cpu_yapilandirildi", False)
+    monkeypatch.setenv("KT_ECAPA_CPU_THREADS", "2")
+    torch = _sahte_torch(monkeypatch, cuda=True)
+    monkeypatch.delitem(sys.modules, "silero_vad", raising=False)
+
+    assert oznitelik.cpu_yapilandir() is None
+    assert torch.threads == 1
+    assert "silero_vad" not in sys.modules
+
+
+def test_cpu_yapilandir_torch_yoksa_none_doner(monkeypatch):
+    monkeypatch.setattr(oznitelik, "_cpu_yapilandirildi", False)
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    import_ = builtins.__import__
+
+    def torch_yok(ad, *args, **kwargs):
+        if ad == "torch":
+            raise ImportError("torch kurulu değil")
+        return import_(ad, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", torch_yok)
+
+    assert oznitelik.cpu_yapilandir() is None
 
 
 # --- pencerele (yerelde çalışır) -----------------------------------------

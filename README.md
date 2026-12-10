@@ -41,7 +41,7 @@ Varsayılan yöntem **ECAPA**'dır (Hafta 4'te VoxConverse dev değerlendirme ya
 
 ## CPU iş parçacıkları
 
-ECAPA CPU iş parçacıklarını isteğe bağlı ayarlamak için `KT_ECAPA_CPU_THREADS` ve `KT_ECAPA_CPU_INTEROP_THREADS` ortam değişkenlerini `python app.py` veya `python -m src.main` önüne koyabilirsiniz. Örneğin `KT_ECAPA_CPU_THREADS=4 KT_ECAPA_CPU_INTEROP_THREADS=1 python app.py`; ikisi de ayarlanmamışsa uygulamanın mevcut davranışı sürer; Silero içe aktarımı CPU iş parçacığı sayısını 1'e ayarlayabilir. CUDA kullanılabilir olduğunda bu ayarlar uygulanmaz. Docker Compose CPU kipinde 4/1 değerlerini verir; `.env` ile değiştirebilirsiniz.
+ECAPA CPU iş parçacığı sayısı varsayılan olarak `min(4, os.cpu_count() or 1)` değerindedir; `KT_ECAPA_CPU_THREADS` ile değiştirilebilir. İsteğe bağlı `KT_ECAPA_CPU_INTEROP_THREADS` PyTorch'un iş parçacıkları arası sayısını ayarlar. Örneğin `KT_ECAPA_CPU_THREADS=4 KT_ECAPA_CPU_INTEROP_THREADS=1 python app.py`. Ayarlar Silero içe aktarıldıktan sonra uygulanır; CUDA kullanılabilir olduğunda PyTorch iş parçacığı ayarlarına dokunulmaz. Docker Compose CPU kipinde 4/1 değerlerini verir; `.env` ile değiştirebilirsiniz.
 
 ## Arayüzü çalıştırma
 

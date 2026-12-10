@@ -25,21 +25,24 @@ _cpu_yapilandirildi = False
 
 
 def cpu_yapilandir() -> dict | None:
-    """Apply opt-in CPU thread settings once, during process startup.
+    """Apply CPU thread settings once, during process startup.
 
     ``silero_vad`` sets PyTorch intra-op threads to one when imported. Import it
-    first, then apply ``KT_ECAPA_CPU_THREADS`` so ECAPA can use the requested
-    CPU parallelism. Optional ``KT_ECAPA_CPU_INTEROP_THREADS`` sets PyTorch's
-    inter-op count. Call before serving requests; this changes process-global
-    PyTorch settings. With neither variable set, this function is a no-op.
+    first, then apply ``KT_ECAPA_CPU_THREADS`` (default: min(4, CPU count)) so
+    ECAPA can use CPU parallelism. Optional ``KT_ECAPA_CPU_INTEROP_THREADS``
+    sets PyTorch's inter-op count. Call before serving requests; this changes
+    process-global PyTorch settings. CUDA settings are left unchanged.
     """
     global _cpu_yapilandirildi
     if _cpu_yapilandirildi:
         return None
+    try:
+        import torch
+    except ImportError:
+        return None
+
     thread_text = os.environ.get("KT_ECAPA_CPU_THREADS")
     interop_text = os.environ.get("KT_ECAPA_CPU_INTEROP_THREADS")
-    if thread_text is None and interop_text is None:
-        return None
 
     def pozitif_tamsayi(ortam, deger):
         try:
@@ -50,9 +53,12 @@ def cpu_yapilandir() -> dict | None:
             raise ValueError(f"{ortam} pozitif tam sayı olmalı: {deger!r}")
         return sayi
 
-    is_parcasi = pozitif_tamsayi("KT_ECAPA_CPU_THREADS", thread_text) if thread_text is not None else None
+    is_parcasi = (
+        pozitif_tamsayi("KT_ECAPA_CPU_THREADS", thread_text)
+        if thread_text is not None
+        else min(4, os.cpu_count() or 1)
+    )
     is_arasi = pozitif_tamsayi("KT_ECAPA_CPU_INTEROP_THREADS", interop_text) if interop_text is not None else None
-    import torch
 
     if torch.cuda.is_available():
         return None
@@ -60,8 +66,7 @@ def cpu_yapilandir() -> dict | None:
     # This import resets intra-op threads to 1; apply settings only after it.
     import silero_vad  # noqa: F401
 
-    if is_parcasi is not None:
-        torch.set_num_threads(is_parcasi)
+    torch.set_num_threads(is_parcasi)
     if is_arasi is not None:
         torch.set_num_interop_threads(is_arasi)
     _cpu_yapilandirildi = True
