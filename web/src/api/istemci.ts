@@ -4,6 +4,7 @@ import type {
   ApiHataYaniti,
   DisariBicim,
   GirisYaniti,
+  Ornek,
   SaglikYaniti,
   Sonuc,
   YenidenAnalizIstegi,
@@ -77,20 +78,41 @@ export async function saglikGetir(): Promise<SaglikYaniti> {
   });
 }
 
+export async function ornekleriGetir(): Promise<Ornek[]> {
+  return jsonIstegi<Ornek[]>("/api/ornekler", { method: "GET" });
+}
+
+/** `dosya` ile `ornek_kimlik`'ten tam olarak biri verilmelidir (docs/api.md 3.3). */
 export interface AnalizGonderParametreleri {
-  dosya: File;
+  dosya?: File | null;
+  /** GET /api/ornekler listesindeki kimlik; dosya yerine kullanılır */
+  ornek_kimlik?: string | null;
   konusmaci_sayisi?: number | null;
   esik?: number | null;
   referans?: File | null;
-  /** İstemcide çizilen örnek kayıt kimliği gibi isteğe bağlı ipucu */
-  ornek_kimlik?: string;
 }
 
 export async function analizBaslat(
   parametreler: AnalizGonderParametreleri
 ): Promise<AnalizBaslatYaniti> {
+  const dosyaVar = Boolean(parametreler.dosya);
+  const ornekVar = Boolean(parametreler.ornek_kimlik);
+  if (dosyaVar === ornekVar) {
+    throw new ApiIstemciHatasi(
+      400,
+      dosyaVar ? "DOSYA_VE_ORNEK" : "DOSYA_EKSIK",
+      dosyaVar
+        ? "Dosya ve örnek kayıttan yalnızca biri seçilmelidir."
+        : "Analiz başlatmak için bir ses dosyası veya örnek kayıt seçin."
+    );
+  }
+
   const form = new FormData();
-  form.append("dosya", parametreler.dosya);
+  if (parametreler.dosya) {
+    form.append("dosya", parametreler.dosya);
+  } else if (parametreler.ornek_kimlik) {
+    form.append("ornek_kimlik", parametreler.ornek_kimlik);
+  }
   if (
     typeof parametreler.konusmaci_sayisi === "number" &&
     Number.isFinite(parametreler.konusmaci_sayisi) &&
@@ -107,9 +129,6 @@ export async function analizBaslat(
   }
   if (parametreler.referans) {
     form.append("referans", parametreler.referans);
-  }
-  if (parametreler.ornek_kimlik) {
-    form.append("ornek_kimlik", parametreler.ornek_kimlik);
   }
 
   return jsonIstegi<AnalizBaslatYaniti>("/api/analizler", {

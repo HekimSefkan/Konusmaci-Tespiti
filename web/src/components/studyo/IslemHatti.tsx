@@ -13,6 +13,8 @@ export interface IslemHattiDurumu {
   oznitelik: DugumDurumu;
   kumeleme: DugumDurumu;
   oznitelikYuzde: number;
+  /** kumeleme aşamasının 0–100 ilerlemesi (son %10 "Sonuç hazırlanıyor" adımıdır) */
+  kumelemeYuzde: number;
   aktifAsama: IslemAsamaAdi | null;
 }
 
@@ -168,20 +170,25 @@ export function IslemHatti({ durum }: { durum: IslemHattiDurumu }) {
                   >
                     {dugum.baslik}
                   </p>
-                  {dugum.anahtar === "oznitelik" && hal !== "bekliyor" && (
-                    <span
-                      data-testid="oznitelik-yuzde"
-                      className="rounded-md bg-[var(--studio-accent)]/15 px-1.5 py-0.5 text-xs font-semibold text-[var(--studio-accent)] font-mono-tabular"
-                    >
-                      <SayarakSayi
-                        deger={
-                          hal === "tamam" ? 100 : durum.oznitelikYuzde
-                        }
-                        onEk="%"
-                        sureMs={260}
-                      />
-                    </span>
-                  )}
+                  {(dugum.anahtar === "oznitelik" || dugum.anahtar === "kumeleme") &&
+                    hal !== "bekliyor" && (
+                      <span
+                        data-testid={`${dugum.anahtar}-yuzde`}
+                        className="rounded-md bg-[var(--studio-accent)]/15 px-1.5 py-0.5 text-xs font-semibold text-[var(--studio-accent)] font-mono-tabular"
+                      >
+                        <SayarakSayi
+                          deger={
+                            hal === "tamam"
+                              ? 100
+                              : dugum.anahtar === "oznitelik"
+                                ? durum.oznitelikYuzde
+                                : durum.kumelemeYuzde
+                          }
+                          onEk="%"
+                          sureMs={260}
+                        />
+                      </span>
+                    )}
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--studio-fg-muted)]">
                   {dugum.alt}

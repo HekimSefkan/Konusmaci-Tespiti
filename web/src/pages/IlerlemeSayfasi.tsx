@@ -38,6 +38,17 @@ interface KonumDurumu {
   baslangicSira?: number;
 }
 
+const BOS_HAT_DURUMU: IslemHattiDurumu = {
+  okuma: "bekliyor",
+  vad: "bekliyor",
+  oznitelik: "bekliyor",
+  kumeleme: "bekliyor",
+  oznitelikYuzde: 0,
+  kumelemeYuzde: 0,
+  aktifAsama: null,
+};
+
+/** [hazirlik: yalnızca modeller hazır değilken] → okuma → vad → oznitelik → kumeleme */
 const ASAMA_SIRASI: readonly ("okuma" | "vad" | "oznitelik" | "kumeleme")[] = [
   "okuma",
   "vad",
@@ -76,6 +87,14 @@ function hatDurumuGuncelle(
     yeni.oznitelikYuzde = 100;
   }
 
+  if (ad === "kumeleme") {
+    // 0–0,9: kümeleme; 0,9–1,0: "Sonuç hazırlanıyor" (aynı aşamada bildirilir)
+    yeni.kumelemeYuzde = Math.max(
+      onceki.kumelemeYuzde,
+      Math.min(100, Math.round(oran * 100))
+    );
+  }
+
   return yeni;
 }
 
@@ -106,14 +125,8 @@ export function IlerlemeSayfasi() {
   const [hataMesaji, setHataMesaji] = useState<string | null>(null);
   const [baglantiDenemesi, setBaglantiDenemesi] = useState(0);
 
-  const [hatDurumu, setHatDurumu] = useState<IslemHattiDurumu>({
-    okuma: "bekliyor",
-    vad: "bekliyor",
-    oznitelik: "bekliyor",
-    kumeleme: "bekliyor",
-    oznitelikYuzde: 0,
-    aktifAsama: null,
-  });
+  const [hatDurumu, setHatDurumu] = useState<IslemHattiDurumu>(BOS_HAT_DURUMU);
+  const [cikiyor, setCikiyor] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -124,8 +137,11 @@ export function IlerlemeSayfasi() {
     kaynak.addEventListener("sira", (olay) => {
       try {
         const veri = JSON.parse((olay as MessageEvent).data) as SseSiraOlayi;
-        setSiraKonumu(veri.konum);
-        setDurumMetni(`Sıradaki konum: ${veri.konum}`);
+        // konum = önümüzdeki iş sayısı; 0 ise iş başlamıştır
+        setSiraKonumu(veri.konum > 0 ? veri.konum : null);
+        setDurumMetni(
+          veri.konum > 0 ? `Sıradaki konum: ${veri.konum}` : "Analiz başlıyor..."
+        );
       } catch {
         // yoksay
       }
@@ -136,9 +152,8 @@ export function IlerlemeSayfasi() {
         const veri = JSON.parse((olay as MessageEvent).data) as SseAsamaOlayi;
         setSiraKonumu(null);
         if (veri.ad === "hazirlik") {
-          setHazirlikMetni(
-            veri.metin || "Modeller hazırlanıyor, bu işlem ilk seferde biraz sürebilir..."
-          );
+          // Yalnızca modeller hazır değilken ve işin en başında gelir
+          setHazirlikMetni(veri.metin || "Modeller hazırlanıyor");
         } else {
           setHazirlikMetni(null);
         }
@@ -175,13 +190,19 @@ export function IlerlemeSayfasi() {
         oznitelik: "tamam",
         kumeleme: "tamam",
         oznitelikYuzde: 100,
+        kumelemeYuzde: 100,
         aktifAsama: "kumeleme",
       });
       setDurumMetni("Analiz tamamlandı, sonuçlara geçiliyor...");
       kaynak.close();
+      // Önce kartlar yumuşakça silinir, sonra sonuç sahnesi açılır
+      window.setTimeout(() => setCikiyor(true), azaltilmis ? 0 : 420);
       window.setTimeout(() => {
-        navigate(`/analiz/${encodeURIComponent(hedefId)}`, { replace: true });
-      }, azaltilmis ? 80 : 380);
+        navigate(`/analiz/${encodeURIComponent(hedefId)}`, {
+          replace: true,
+          state: { ilerlemedenGeldi: true },
+        });
+      }, azaltilmis ? 80 : 900);
     });
 
     kaynak.addEventListener("hata", (olay) => {
@@ -215,8 +236,17 @@ export function IlerlemeSayfasi() {
     <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
       <motion.div
         initial={azaltilmis ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ type: "spring", stiffness: 260, damping: 24 }}
+        animate={
+          cikiyor
+            ? { opacity: 0, y: -18, scale: 0.985 }
+            : { opacity: 1, y: 0, scale: 1 }
+        }
+        transition={
+          cikiyor
+            ? { duration: azaltilmis ? 0 : 0.42, ease: [0.4, 0, 0.2, 1] }
+            : { type: "spring", stiffness: 260, damping: 24 }
+        }
+        data-testid="ilerleme-sahnesi"
         className="space-y-6"
       >
         {/* Üst bilgi */}
@@ -305,14 +335,7 @@ export function IlerlemeSayfasi() {
                   onClick={() => {
                     setHataMesaji(null);
                     setVadBolgeleri([]);
-                    setHatDurumu({
-                      okuma: "bekliyor",
-                      vad: "bekliyor",
-                      oznitelik: "bekliyor",
-                      kumeleme: "bekliyor",
-                      oznitelikYuzde: 0,
-                      aktifAsama: null,
-                    });
+                    setHatDurumu(BOS_HAT_DURUMU);
                     setBaglantiDenemesi((n) => n + 1);
                   }}
                 >

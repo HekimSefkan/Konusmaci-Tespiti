@@ -6,14 +6,17 @@ import type {
   Sonuc,
   YenidenAnalizIstegi,
 } from "@/api/sozlesme";
-import { sentetikWavOlustur } from "@/lib/sesDalga";
 import {
   ORNEK_ABJXC,
+  ORNEK_KIMLIK_DESENI,
+  ORNEK_LISTESI,
   ORNEK_LUVFZ,
   ORNEK_PANEL_30DK,
   ORNEK_SLDWJ,
   dosyaAdindanOrnekSonucSec,
+  ornekTanimiBul,
 } from "./ornekVeriler";
+import { sentetikKonusmaWavUret } from "./sentetikSes";
 
 const analizDeposu = new Map<string, Sonuc>([
   [ORNEK_SLDWJ.id, structuredClone(ORNEK_SLDWJ)],
@@ -23,6 +26,27 @@ const analizDeposu = new Map<string, Sonuc>([
 ]);
 
 const sesDeposu = new Map<string, Uint8Array>();
+const ornekSesOnbellegi = new Map<string, Uint8Array>();
+
+/** Sahte "model ısınması": sayfa açıldıktan bu süre sonra modeller hazır sayılır. */
+const MODELLER_HAZIR_SURESI_MS = 6000;
+const mockBaslangici = Date.now();
+
+function modellerHazirMi(): boolean {
+  return Date.now() - mockBaslangici >= MODELLER_HAZIR_SURESI_MS;
+}
+
+function hataYaniti(durum: number, kod: string, mesaj: string) {
+  return HttpResponse.json({ hata: { kod, mesaj } }, { status: durum });
+}
+
+function sonucSesiUret(sonuc: Sonuc): Uint8Array {
+  const kayitli = ornekSesOnbellegi.get(sonuc.id);
+  if (kayitli) return kayitli;
+  const wav = sentetikKonusmaWavUret(sonuc.sure_sn, sonuc.segmentler);
+  ornekSesOnbellegi.set(sonuc.id, wav);
+  return wav;
+}
 
 const aktifHataTetikle = new Set<string>();
 let sayac = 1;
@@ -83,11 +107,15 @@ export const handlers = [
 
   http.get("/api/saglik", () => {
     return HttpResponse.json({
-      hazir: true,
+      hazir: modellerHazirMi(),
       cihaz: "cpu",
       gpu_adi: null,
       sira: 0,
     });
+  }),
+
+  http.get("/api/ornekler", () => {
+    return HttpResponse.json(ORNEK_LISTESI);
   }),
 
   http.post("/api/analizler", async ({ request }) => {
@@ -97,25 +125,45 @@ export const handlers = [
     const konusmaciSayisi = form.get("konusmaci_sayisi");
     const esik = form.get("esik");
 
-    if (!(dosya instanceof File) && typeof ornekKimlik !== "string") {
-      return HttpResponse.json(
-        {
-          hata: {
-            kod: "DOSYA_EKSIK",
-            mesaj: "Analiz başlatmak için geçerli bir ses dosyası yükleyin.",
-          },
-        },
-        { status: 400 }
+    const dosyaVar = dosya instanceof File;
+    const ornekVar = typeof ornekKimlik === "string" && ornekKimlik !== "";
+
+    if (dosyaVar && ornekVar) {
+      return hataYaniti(
+        400,
+        "DOSYA_VE_ORNEK",
+        "Dosya ve örnek kayıttan yalnızca biri gönderilmelidir."
+      );
+    }
+    if (!dosyaVar && !ornekVar) {
+      return hataYaniti(
+        400,
+        "DOSYA_EKSIK",
+        "Analiz başlatmak için geçerli bir ses dosyası yükleyin."
       );
     }
 
-    const dosyaAdi = dosya instanceof File ? dosya.name : "ornek_kayit.wav";
     const id = `anl-${Date.now().toString(36)}-${sayac++}`;
-
     let temelSonuc: Sonuc;
-    if (typeof ornekKimlik === "string" && analizDeposu.has(ornekKimlik)) {
-      temelSonuc = sonucKlonla(analizDeposu.get(ornekKimlik)!);
+    let dosyaAdi: string;
+
+    if (ornekVar) {
+      const kimlik = String(ornekKimlik);
+      if (!ORNEK_KIMLIK_DESENI.test(kimlik) || /^\.+$/.test(kimlik)) {
+        return hataYaniti(
+          400,
+          "ORNEK_GECERSIZ",
+          "Örnek kayıt kimliği yalnızca harf, rakam, nokta, tire ve alt çizgi içerebilir."
+        );
+      }
+      const tanim = ornekTanimiBul(kimlik);
+      if (!tanim) {
+        return hataYaniti(404, "ORNEK_YOK", "İstenen örnek kayıt bulunamadı.");
+      }
+      temelSonuc = sonucKlonla(tanim.sonuc);
+      dosyaAdi = tanim.ad;
     } else {
+      dosyaAdi = (dosya as File).name;
       temelSonuc = dosyaAdindanOrnekSonucSec(dosyaAdi);
     }
 
@@ -139,11 +187,11 @@ export const handlers = [
 
     analizDeposu.set(id, temelSonuc);
 
-    if (dosya instanceof File && dosya.size > 0) {
-      const tampon = new Uint8Array(await dosya.arrayBuffer());
-      sesDeposu.set(id, tampon);
+    if (dosyaVar && (dosya as File).size > 4096) {
+      sesDeposu.set(id, new Uint8Array(await (dosya as File).arrayBuffer()));
     } else {
-      sesDeposu.set(id, sentetikWavOlustur(6));
+      // Örnek kayıt ya da çok küçük/sahte dosya: sonuca uyan sentetik konuşma sesi
+      sesDeposu.set(id, sonucSesiUret(temelSonuc));
     }
 
     if (dosyaAdi.toLowerCase().includes("hata") || dosyaAdi.toLowerCase().includes("bozuk")) {
@@ -172,31 +220,29 @@ export const handlers = [
         };
 
         try {
+          // 1) Sıra bilgisi: önümüzdeki iş sayısı
           gonder("sira", { konum: 2 });
           await bekle(450 * olcek);
-
           gonder("sira", { konum: 1 });
           await bekle(400 * olcek);
+          gonder("sira", { konum: 0 });
+          await bekle(150 * olcek);
 
-          gonder("asama", {
-            ad: "hazirlik",
-            oran: 0.45,
-            metin: "Silero VAD ve ECAPA-TDNN modelleri hazırlanıyor...",
-          });
-          await bekle(550 * olcek);
+          // 2) hazirlik: yalnızca modeller henüz hazır değilken ve işin en başında
+          const hazirlikZorla = url.searchParams.get("hazirlik") === "1";
+          if (hazirlikZorla || !modellerHazirMi()) {
+            gonder("asama", {
+              ad: "hazirlik",
+              oran: 0,
+              metin: "Modeller hazırlanıyor",
+            });
+            await bekle(900 * olcek);
+          }
 
-          gonder("asama", {
-            ad: "okuma",
-            oran: 0.4,
-            metin: "Ses 16 kHz mono biçimine dönüştürülüyor...",
-          });
+          // 3) okuma → vad → oznitelik → kumeleme
+          gonder("asama", { ad: "okuma", oran: 0, metin: "Ses okunuyor" });
           await bekle(450 * olcek);
-
-          gonder("asama", {
-            ad: "okuma",
-            oran: 1,
-            metin: "Ses okuma tamamlandı",
-          });
+          gonder("asama", { ad: "okuma", oran: 1, metin: "Ses okundu" });
           await bekle(250 * olcek);
 
           if (aktifHataTetikle.has(id)) {
@@ -211,11 +257,10 @@ export const handlers = [
 
           gonder("asama", {
             ad: "vad",
-            oran: 0.5,
-            metin: "Konuşma bölgeleri (Silero VAD) taranıyor...",
+            oran: 0,
+            metin: "Konuşma bölgeleri aranıyor",
           });
-          await bekle(550 * olcek);
-
+          await bekle(450 * olcek);
           gonder("asama", {
             ad: "vad",
             oran: 1,
@@ -224,29 +269,39 @@ export const handlers = [
           });
           await bekle(300 * olcek);
 
-          const adimlar = [0.08, 0.24, 0.43, 0.64, 0.85, 1.0];
+          const adimlar = [0, 0.08, 0.24, 0.43, 0.64, 0.85, 1.0];
           for (const oran of adimlar) {
             gonder("asama", {
               ad: "oznitelik",
               oran,
               metin: `Ses izleri çıkarılıyor (%${Math.round(oran * 100)})`,
             });
-            await bekle(330 * olcek);
+            await bekle(300 * olcek);
           }
 
+          // kumeleme: 0–0,9 kümeleme, 0,9–1,0 "Sonuç hazırlanıyor"
           gonder("asama", {
             ad: "kumeleme",
-            oran: 0.45,
-            metin: "Konuşmacılar kosinüs uzaklıklı AHC ile gruplanıyor...",
+            oran: 0,
+            metin: "Benzer sesler gruplanıyor",
           });
-          await bekle(520 * olcek);
-
+          await bekle(420 * olcek);
+          gonder("asama", {
+            ad: "kumeleme",
+            oran: 0.9,
+            metin: "Sonuç hazırlanıyor",
+          });
+          await bekle(260 * olcek);
+          for (const oran of [0.93, 0.96, 0.98]) {
+            gonder("asama", { ad: "kumeleme", oran, metin: "Sonuç hazırlanıyor" });
+            await bekle(160 * olcek);
+          }
           gonder("asama", {
             ad: "kumeleme",
             oran: 1,
-            metin: `${sonuc.konusmacilar.length} konuşmacı grubu oluşturuldu`,
+            metin: "Sonuç hazırlandı",
           });
-          await bekle(250 * olcek);
+          await bekle(200 * olcek);
 
           gonder("tamam", { id });
           controller.close();
@@ -290,7 +345,9 @@ export const handlers = [
 
   http.get("/api/analizler/:id/ses", ({ params, request }) => {
     const id = String(params.id);
-    const veri = sesDeposu.get(id) ?? sentetikWavOlustur(4);
+    const kayit = sonucBulVeyaVarsayilan(id);
+    const veri =
+      sesDeposu.get(id) ?? (kayit ? sonucSesiUret(kayit) : sonucSesiUret(ORNEK_SLDWJ));
     const toplam = veri.byteLength;
     const range = request.headers.get("range");
 
