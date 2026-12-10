@@ -24,6 +24,25 @@ const analizDeposu = new Map<string, Sonuc>([
   [ORNEK_ABJXC.id, structuredClone(ORNEK_ABJXC)],
   [ORNEK_PANEL_30DK.id, structuredClone(ORNEK_PANEL_30DK)],
 ]);
+const temelAnalizDeposu = new Map<string, Sonuc>([
+  [ORNEK_SLDWJ.id, structuredClone(ORNEK_SLDWJ)],
+  [ORNEK_LUVFZ.id, structuredClone(ORNEK_LUVFZ)],
+  [ORNEK_ABJXC.id, structuredClone(ORNEK_ABJXC)],
+  [ORNEK_PANEL_30DK.id, structuredClone(ORNEK_PANEL_30DK)],
+]);
+
+export function sahteAnalizDeposuSifirla(): void {
+  analizDeposu.clear();
+  temelAnalizDeposu.clear();
+  analizDeposu.set(ORNEK_SLDWJ.id, structuredClone(ORNEK_SLDWJ));
+  analizDeposu.set(ORNEK_LUVFZ.id, structuredClone(ORNEK_LUVFZ));
+  analizDeposu.set(ORNEK_ABJXC.id, structuredClone(ORNEK_ABJXC));
+  analizDeposu.set(ORNEK_PANEL_30DK.id, structuredClone(ORNEK_PANEL_30DK));
+  temelAnalizDeposu.set(ORNEK_SLDWJ.id, structuredClone(ORNEK_SLDWJ));
+  temelAnalizDeposu.set(ORNEK_LUVFZ.id, structuredClone(ORNEK_LUVFZ));
+  temelAnalizDeposu.set(ORNEK_ABJXC.id, structuredClone(ORNEK_ABJXC));
+  temelAnalizDeposu.set(ORNEK_PANEL_30DK.id, structuredClone(ORNEK_PANEL_30DK));
+}
 
 const sesDeposu = new Map<string, Uint8Array>();
 const ornekSesOnbellegi = new Map<string, Uint8Array>();
@@ -57,6 +76,94 @@ function bekle(ms: number): Promise<void> {
 
 function sonucKlonla(sonuc: Sonuc): Sonuc {
   return structuredClone(sonuc);
+}
+
+function sureyiYaz(saniye: number): string {
+  if (saniye < 60) return `${saniye.toFixed(1).replace(".", ",")} sn`;
+  const toplam = Math.round(saniye);
+  return `${Math.floor(toplam / 60)} dk ${String(toplam % 60).padStart(2, "0")} sn`;
+}
+
+function ozetCumlesiUret(sonuc: Sonuc): string {
+  const ilk = sonuc.konusmacilar[0];
+  if (!ilk) return "Kayıtta konuşma bulunamadı.";
+  if (sonuc.konusmacilar.length === 1) {
+    return `Kayıtta tek kişi konuşuyor (${ilk.ad}, ${sureyiYaz(ilk.toplam_sn)}); konuşmacı değişimi yok.`;
+  }
+  const yuzde = `%${(ilk.pay * 100).toFixed(1).replace(".", ",")}`;
+  return (
+    `Kayıtta ${sonuc.konusmacilar.length} kişi konuşuyor. En çok ${ilk.ad} konuşuyor ` +
+    `(${yuzde} pay, ${sureyiYaz(ilk.toplam_sn)}). Konuşmacı ${sonuc.degisimler.length} kez değişiyor.`
+  );
+}
+
+function degisimleriOlustur(sonuc: Sonuc) {
+  const sirali = [...sonuc.segmentler].sort((a, b) => a.bas - b.bas || a.bit - b.bit);
+  return sirali.slice(1).flatMap((segment, index) => {
+    const onceki = sirali[index];
+    return onceki.kod === segment.kod
+      ? []
+      : [{ zaman: segment.bas, onceki: onceki.kod, sonraki: segment.kod }];
+  });
+}
+
+function yenidenKumele(sonuc: Sonuc, istek: YenidenAnalizIstegi): Sonuc {
+  const guncel = sonucKlonla(sonuc);
+  if (typeof istek.esik === "number" && Number.isFinite(istek.esik)) {
+    guncel.teknik.esik = istek.esik;
+  }
+
+  if (
+    typeof istek.konusmaci_sayisi !== "number" ||
+    !Number.isFinite(istek.konusmaci_sayisi) ||
+    istek.konusmaci_sayisi <= 0 ||
+    guncel.konusmacilar.length === 0
+  ) {
+    return guncel;
+  }
+
+  const adet = Math.min(
+    guncel.konusmacilar.length,
+    10,
+    Math.max(1, Math.round(istek.konusmaci_sayisi))
+  );
+  const siraliKisiler = [...guncel.konusmacilar].sort(
+    (a, b) => b.toplam_sn - a.toplam_sn
+  );
+  const hedefler = siraliKisiler.slice(0, adet);
+  const kodHaritasi = new Map(
+    siraliKisiler.map((kisi, index) => [kisi.kod, hedefler[index % adet].kod])
+  );
+  guncel.segmentler = guncel.segmentler.map((segment) => ({
+    ...segment,
+    kod: kodHaritasi.get(segment.kod) ?? hedefler[0].kod,
+  }));
+  const konusanToplam = new Map(hedefler.map((kisi) => [kisi.kod, 0]));
+  const enUzunlar = new Map<string, [number, number]>();
+  for (const segment of guncel.segmentler) {
+    const sure = segment.bit - segment.bas;
+    konusanToplam.set(segment.kod, (konusanToplam.get(segment.kod) ?? 0) + sure);
+    const onceki = enUzunlar.get(segment.kod);
+    if (!onceki || sure > onceki[1] - onceki[0]) {
+      enUzunlar.set(segment.kod, [segment.bas, segment.bit]);
+    }
+  }
+  const toplamSure = [...konusanToplam.values()].reduce((toplam, sure) => toplam + sure, 0);
+  guncel.konusmacilar = hedefler
+    .map((kisi) => ({
+      ...kisi,
+      ad: "",
+      toplam_sn: konusanToplam.get(kisi.kod) ?? 0,
+      pay: toplamSure > 0 ? (konusanToplam.get(kisi.kod) ?? 0) / toplamSure : 0,
+      en_uzun: enUzunlar.get(kisi.kod) ?? [0, 0],
+    }))
+    .sort((a, b) => b.toplam_sn - a.toplam_sn)
+    .map((kisi, index) => ({ ...kisi, ad: `Konuşmacı ${index + 1}` }));
+  guncel.degisimler = degisimleriOlustur(guncel);
+  guncel.ozet.konusmaci_sayisi = guncel.konusmacilar.length;
+  guncel.ozet.degisim_sayisi = guncel.degisimler.length;
+  guncel.ozet.cumle = ozetCumlesiUret(guncel);
+  return guncel;
 }
 
 function csvUret(sonuc: Sonuc): string {
@@ -186,6 +293,7 @@ export const handlers = [
     }
 
     analizDeposu.set(id, temelSonuc);
+    temelAnalizDeposu.set(id, sonucKlonla(temelSonuc));
 
     if (dosyaVar && (dosya as File).size > 4096) {
       sesDeposu.set(id, new Uint8Array(await (dosya as File).arrayBuffer()));
@@ -389,20 +497,7 @@ export const handlers = [
       );
     }
     const govde = (await request.json().catch(() => ({}))) as YenidenAnalizIstegi;
-    const guncel = sonucKlonla(kayit);
-    if (typeof govde.esik === "number" && Number.isFinite(govde.esik)) {
-      guncel.teknik.esik = govde.esik;
-    }
-    if (
-      typeof govde.konusmaci_sayisi === "number" &&
-      Number.isFinite(govde.konusmaci_sayisi) &&
-      govde.konusmaci_sayisi > 0
-    ) {
-      guncel.ozet.konusmaci_sayisi = Math.min(
-        Math.round(govde.konusmaci_sayisi),
-        guncel.konusmacilar.length
-      );
-    }
+    const guncel = yenidenKumele(temelAnalizDeposu.get(id) ?? kayit, govde);
     analizDeposu.set(id, guncel);
     return HttpResponse.json(guncel);
   }),
@@ -418,10 +513,14 @@ export const handlers = [
     }
     const adlar = (await request.json().catch(() => ({}))) as AdGuncellemeIstegi;
     const guncel = sonucKlonla(kayit);
-    guncel.konusmacilar = guncel.konusmacilar.map((k) => ({
+    guncel.konusmacilar = guncel.konusmacilar.map((k, index) => ({
       ...k,
-      ad: typeof adlar[k.kod] === "string" && adlar[k.kod].trim() ? adlar[k.kod].trim() : k.ad,
+      ad:
+        typeof adlar[k.kod] === "string"
+          ? adlar[k.kod].trim() || `Konuşmacı ${index + 1}`
+          : k.ad,
     }));
+    guncel.ozet.cumle = ozetCumlesiUret(guncel);
     analizDeposu.set(id, guncel);
     return HttpResponse.json(guncel);
   }),
