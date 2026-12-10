@@ -1,13 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { ChevronDown, Download, FileText, Info, Microscope } from "lucide-react";
 import { analizDisariUrl } from "@/api/istemci";
-import type { DisariBicim } from "@/api/sozlesme";
+import type { DisariBicim, Sonuc } from "@/api/sozlesme";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface AltBolumProps {
-  analizKimligi: string;
+  sonuc: Sonuc;
+  onPencereDinle: (bas: number, bit: number) => void;
 }
+
+const TeknikGorunum = lazy(() =>
+  import("@/components/teknik/TeknikGorunum").then((modul) => ({
+    default: modul.TeknikGorunum,
+  }))
+);
 
 const INDIRME_SECENEKLERI: ReadonlyArray<{
   bicim: DisariBicim;
@@ -23,7 +30,7 @@ const INDIRME_SECENEKLERI: ReadonlyArray<{
  * Sonucun en altı: etiketlerin kimlik olmadığını söyleyen kısa not, katlanır
  * "Ayrıntılar" ve "Teknik görünüm" alanları (şimdilik boş) ve İndir menüsü.
  */
-export function AltBolum({ analizKimligi }: AltBolumProps) {
+export function AltBolum({ sonuc, onPencereDinle }: AltBolumProps) {
   const [ayrintiAcik, setAyrintiAcik] = useState(false);
   const [teknikAcik, setTeknikAcik] = useState(false);
 
@@ -74,7 +81,7 @@ export function AltBolum({ analizKimligi }: AltBolumProps) {
           />
         </Button>
 
-        <IndirMenusu analizKimligi={analizKimligi} />
+        <IndirMenusu analizKimligi={sonuc.id} />
       </div>
 
       {/* Katlanır alanlar: kimlikler kapalıyken de DOM'da durur (hidden) */}
@@ -95,7 +102,17 @@ export function AltBolum({ analizKimligi }: AltBolumProps) {
         aria-label="Teknik görünüm"
         hidden={!teknikAcik}
       >
-        {teknikAcik && <KatlanirAlanGovdesi baslik="Teknik görünüm" />}
+        {teknikAcik && (
+          <Suspense
+            fallback={
+              <p role="status" className="p-5 text-sm text-[var(--studio-fg-muted)]">
+                Teknik görünüm hazırlanıyor…
+              </p>
+            }
+          >
+            <TeknikGorunum sonuc={sonuc} onPencereDinle={onPencereDinle} />
+          </Suspense>
+        )}
       </div>
     </section>
   );

@@ -268,7 +268,14 @@ function SonucSahnesi({
           </motion.div>
 
           <motion.div {...giris(1.0)} className="mt-8">
-            <AltBolum analizKimligi={sonuc.id} />
+            <AltBolum
+              sonuc={sonuc}
+              onPencereDinle={(bas, bit) => {
+                if (!motor) return;
+                setDinlenenKod(null);
+                void motor.parcayiCal(bas, bit);
+              }}
+            />
           </motion.div>
         </>
       )}
