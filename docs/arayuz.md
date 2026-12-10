@@ -175,6 +175,7 @@ segmentleri_hesapla(girdi: str, yontem: str = "ecapa", konusmaci_sayisi: int | N
                     esik: float | None = None, maks_sure_sn: float | None = 1800) -> tuple[list[tuple[float, float, str]], float]
 ```
 - `hat_ayrintili(girdi, yontem="ecapa", konusmaci_sayisi=None, esik=None, maks_sure_sn=1800) -> dict`: tek dosyalık hattın tamamı; ara bilgileri de döndürür: `{"segmentler", "ses_sn", "ses", "sr", "bolgeler"` (VAD), `"pencereler", "X"` (kümelenen vektörler; kısa/sessiz kayıtta `None`), `"esik"` (kullanılan; konuşmacı sayısı verildiyse `None`), `"sureler": {"okuma", "vad", "oznitelik", "kumeleme"}}` (sn). Web arayüzü bunu kullanır.
+- **İlerleme geri çağrısı (geriye uyumlu):** dahili `_hat_ayrintili(..., min_destek_pencere=0, ilerleme=None)` isteğe bağlı `ilerleme(ad, oran, metin, **ek)` alır (web API'nin SSE akışı için, [api.md](api.md)); `ad` ∈ `okuma`, `vad`, `oznitelik`, `kumeleme`, `oran` 0–1, VAD bitince `ek = {"bolgeler": [...]}`. `ilerleme` verilirse ECAPA pencereleri 64'lük dilimlerle `oznitelik.vektorler`'e verilir ve her dilimden sonra bildirilir (toplu dolgu bileşimi değiştiği için vektörler yalnızca kayan nokta yuvarlaması kadar farklı olabilir); verilmezse (varsayılan `None`) tek çağrı yapılır ve davranış değişmez. Açık `hat_ayrintili` imzası ve çıktısı aynıdır.
 - `segmentleri_hesapla`: `hat_ayrintili`'nin `(segmentler, ses_sn)` kısmı; dosya yazmaz, ekrana basmaz. Eşik ve MFCC ölçeği kuralları `--esik` ile aynıdır. Hata: `FileNotFoundError`, `ValueError` (`ses_yukle` ile aynı). `main` (RTTM yazıp tabloyu basar) ve web arayüzü (3.15) bunu kullanır.
 - `kisa_konusma`: toplam konuşma `MIN_KONUSMA_SN` (1,5 sn) altında mı.
 - `hat_segmentleri`: konuşma yoksa `[]`; kısa konuşmada kümeleme atlanır, her bölge `spk00` olur (`pencereler` ve `X` kullanılmaz); aksi halde `kumele` + `segmentleri_birlestir`. `main` ve `toplu` aynı kuralı bu fonksiyonla uygular.
@@ -503,6 +504,22 @@ kisa_ozet(sonuc_dizin, eslesme=None, hata_satiri=20, maks_satir=60) -> str
 - `hiz_olc`: `isinma` çalıştırma ölçüme girmez; her ölçümde `main.hat_ayrintili`'nin aşama süreleri (`okuma` = yükleme, `vad`, `oznitelik`, `kumeleme`) ve toplam alınır, medyanları raporlanır. Hedef Hafta 2'den: 90 sn ses ≤ 45 sn, ses süresine orantılı (`hedef_sn = 45 · ses_sn / 90`); `gecti` = medyan toplam ≤ hedef. Modeller ölçümden önce yüklenmelidir (defter yükler).
 - `kisa_ozet`: `sonuc_dizin`'deki `ozet.csv`, `gruplar_E4.csv`, `en_kotu_E4.csv`, `hiz/` ve alt klasörlerdeki `hata_gunlugu.txt` (son `hata_satiri` satır) ile eşleşmeyen kayıt sayısı; en fazla `maks_satir` satır.
 - Defterin Drive düzeni: önbellek `Hafta7/onbellek_test`, sonuçlar `Hafta7/sonuclar/test` (`deneyler/` toplu çıktıları, `ozet.csv`, `gruplar_E4.csv`, `en_kotu_E4.csv`, `deneyler.png`, `hiz/`, `ayarlar.json`, `eslesme.json`, `test_listesi.txt`).
+
+### 3.20 `src/onbellek.py` ve `src/api/` (yeni web arayüzünün API katmanı)
+
+Uç noktalar, SSE olayları ve hata kodları [api.md](api.md)'dedir; burada yalnızca Python arayüzleri:
+
+```python
+dosya_sha256(yol: str, blok: int = 1 << 20) -> str
+anahtar(sha256: str, yontem: str) -> tuple[str, str]
+class HatOnbellegi(en_cok_kayit: int = 4, en_cok_bayt: int = 1.5 GB)    # thread-safe LRU
+    al(anahtar) -> dict | None;  koy(anahtar, deger) -> bool;  sil(anahtar);  temizle();  istatistik() -> dict
+create_app(*, hat=None, kumele=None, isinma=..., cihaz=None, ornek_dizini=..., sifre=..., ...) -> fastapi.FastAPI   # src/api/uygulama.py
+birlesik_uygulama(*, dist=None, klasik=True, **create_app_ayarlari) -> fastapi.FastAPI                             # src/api/web.py
+```
+- `HatOnbellegi` değeri `main._hat_ayrintili` ara bilgileridir (`ses`, `sr`, `bolgeler`, `pencereler`, `X`, ...); `POST /api/analizler/{id}/yeniden` yalnızca `main._hat_segmentleri`'ni onunla çalıştırır. Tek başına bayt sınırını aşan kayıt saklanmaz.
+- `create_app` bileşenleri enjekte edilebilir alır (`hat`: `(yol, yontem, konusmaci_sayisi, esik, ilerleme) -> hat_ayrintili sözlüğü`; `isinma`: modelleri ısıtan çağrılabilir, `None` = ısınma yok); verilmeyenler ortam değişkenlerinden (`KT_DEMO_SIFRE`, `KT_MAKS_YUKLEME_MB`, `KT_CORS_KAYNAKLAR`, `KT_ORNEK_DIZIN`) ve gerçek hattan alınır. Testler sahte hat ve ısınmayla modelsiz çalışır.
+- `fastapi`, `uvicorn` ve `python-multipart` yalnızca `python app.py --web` ile (ya da testlerde) içe aktarılır; mevcut Gradio kod yolu bunlara dokunmaz.
 
 ## 4. Kenar durumlar
 

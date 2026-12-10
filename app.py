@@ -8,6 +8,8 @@ Uygulama içi hesaplar vardır (giriş / kayıt; src/hesap.py). Ortam değişken
   KT_KAYIT_ACIK   : "0" ise yeni kayıt kapalı (yalnızca giriş).
   KT_IZINLI_DIZIN : "Sunucudaki ses yolu" yalnızca bu klasörün altındaki dosyaları açar.
   KT_GECMIS_DIZIN : analiz geçmişi (kullanıcı başına alt klasör; yoksa geçmiş kapalı).
+--web ile (python app.py --web) yeni web arayüzünün FastAPI katmanı açılır (sözleşme: docs/api.md):
+  KT_DEMO_SIFRE (demo kilidi), KT_MAKS_YUKLEME_MB, KT_CORS_KAYNAKLAR, KT_ORNEK_DIZIN, KT_MAKS_ANALIZ.
 API sayfası ve istemci erişimi kapalıdır (tüm olaylar api_visibility="private").
 """
 import argparse
@@ -21,13 +23,26 @@ def main(argv: list[str] | None = None) -> int:
                     help="isteğe bağlı Google OIDC girişi (KT_GOOGLE_* ortam değişkenleri gerekir)")
     ap.add_argument("--host", default="127.0.0.1", help="dinlenecek adres (varsayılan 127.0.0.1)")
     ap.add_argument("--port", type=int, default=7860, help="port (varsayılan 7860)")
+    ap.add_argument("--web", action="store_true",
+                    help="yeni web arayüzü: FastAPI (/api) + web/dist varsa kökte SPA; klasik Gradio /klasik'te")
     a = ap.parse_args(argv)
 
     if a.share and a.google_auth:
         ap.error("--google-auth ile --share birlikte kullanılamaz; Google girişinde sabit HTTPS URL gerekir.")
+    if a.web and (a.share or a.google_auth):
+        ap.error("--web, --share ve --google-auth ile birlikte kullanılamaz (genel adres için tünel kullanın; "
+                 "demo kilidi için KT_DEMO_SIFRE).")
 
     from src.oznitelik import cpu_yapilandir
     cpu_yapilandir()
+
+    if a.web:
+        import uvicorn
+
+        from src.api.web import birlesik_uygulama
+
+        uvicorn.run(birlesik_uygulama(), host=a.host, port=a.port, access_log=False)
+        return 0
 
     from src import hesap
     from src.arayuz import CSS, arayuz_olustur, tema

@@ -43,6 +43,14 @@ gradio==6.17.3
 # plotly 7.x plotly.js 4'u hedefler, bu yuzden secilmedi.
 plotly==6.9.0
 
+# --- Yeni web arayuzunun API katmani (app.py --web) ---
+# gradio 6.17.3 bunlari zaten ceker; surumler burada acikca sabitlenir (agir bagimlilik eklenmez).
+# httpx: fastapi.testclient (API testleri) icin gerekir.
+fastapi==0.166.0
+uvicorn==0.56.0
+python-multipart==0.0.34
+httpx==0.29.0
+
 # --- Opt-in external identity provider (app.py --google-auth) ---
 Authlib==1.9.10
 itsdangerous==2.2.0
