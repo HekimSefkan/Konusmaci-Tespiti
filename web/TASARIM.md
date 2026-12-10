@@ -61,3 +61,16 @@ Hiçbir hareket süs için konmaz; her biri sistemin ne yaptığını anlatır:
 - **Odak halkaları görünür:** Klavye ile gezinmede (`:focus-visible`) 2 px yüksek karşıtlıklı odak halkası her etkileşimli öğede görünür.
 - **WCAG AA karşıtlık:** Metin/zemin oranı normal metin için en az `4.5:1`, büyük metin ve arayüz sınırları için en az `3:1` tutulur.
 - **Taşma yok:** 390 px mobilden 1440 px masaüstüne kadar yatay kaydırma (`overflow-x`) ve öğe çakışması oluşmaz.
+
+## 5. Sonuç Ekranı (İlk Katman)
+
+Sonuç ekranı teknik terim içermez ve kaydırmadan üç soruyu yanıtlar: **kaç kişi, kim ne kadar konuştu, konuşma nasıl aktı**. Yarım yamalak bir panel değil, kayıt çalarken "canlanan" bir sahnedir.
+
+- **Açılış sahnesi:** İlerleme ekranından yumuşak geçişle gelinir. Özet cümlesi büyük puntoyla kelime kelime belirir; cümledeki sayılar `SayarakSayi` ile sayarak yükselir. Altında kayıt süresi, konuşmacı değişimi ve işlem süresi yer alır.
+- **Renkli dalga (wavesurfer + Regions + Minimap):** Gri dalga soldan sağa konuşmacı renklerine boyanır. Renk, nötr çubukların üstüne karışım kipiyle (koyu temada `multiply`, açıkta `screen`) binen bölgelerden gelir; zemin bu kipe uygun uç değere (neredeyse siyah/beyaz) çekilir. Dalga, API'nin `dalga.noktalar` verisinden çizilir (ses çözümlenmez), bu yüzden 30 dakikalık kayıt anında açılır. Değişim noktaları küçük parlak iğnelerdir; üzerine gelince "02:14 — Konuşmacı 1 → Konuşmacı 2" gösterilir ve sık iğneler yakınlaştırmaya göre seyreltilir. 3 dakikadan uzun kayıtlarda (ve yakınlaştırınca) minimap görünür.
+- **Konuşmacı küreleri:** Her küre kendi renginde, yavaşça "nefes alır". Altında ad, toplam süre ve animasyonla çizilen pay halkası vardır. Kayıt çalarken konuşan kişinin küresi AnalyserNode ses şiddetiyle büyür ve parlar, diğerleri sönükleşir. "Sesini dinle" o kişinin en uzun konuşmasını çalar.
+- **Oynatıcı:** Büyük oynat düğmesinin çevresinde konuşan kişinin renginde dairesel frekans çubukları çizilir. Hız seçimi 0,75×–2×; Boşluk tuşu oynatıp duraklatır.
+- **Konuşma akışı:** Sohbet balonları (renk, ad, başlangıç, süre). Balona tıklayınca o andan çalar; çalan balon vurgulanır ve akış kendiliğinden kayar (kullanıcı kaydırınca 4 sn duraklar, "Oynatılana dön" çıkar). Liste sanaldır: sabit satır yüksekliği, yalnızca görünen satırlar DOM'dadır.
+- **Alt bölüm:** "Etiketler kişinin kimliği değildir; sistem benzer sesleri gruplar." notu, "Ayrıntıları göster" ve "Teknik görünüm" katlanır alanları (`#ayrintilar-alani`, `#teknik-alani`; içerikleri sonraki katmanda) ve İndir menüsü (RTTM, CSV, JSON).
+- **Performans:** Tek bir paylaşımlı `requestAnimationFrame` döngüsü (`SesMotoru`) yalnızca ses çalarken çalışır; küreler, görselleştirici ve balon dolgusu bu kareye abone olur, React kare başına yeniden çizilmez. Animasyonlar yalnızca `transform`/`opacity`/canvas kullanır.
+- **Hareket azaltma:** Nefes, sayma, boyama animasyonu, genlik ölçekleme ve nabız kapanır; aktif konuşmacı yine renkle ve vurguyla belli olur.

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Konuşmacı Tespiti E2E: Yükleme → İlerleme → Tamam", () => {
-  test("kilit açma, örnek ses yükleme, canlı 4 aşamalı ilerleme ve sonuç yer tutucusuna geçiş", async ({
+  test("kilit açma, örnek ses yükleme, canlı 4 aşamalı ilerleme ve sonuç ekranına geçiş", async ({
     page,
   }) => {
     await page.goto("/");
@@ -21,7 +21,8 @@ test.describe("Konuşmacı Tespiti E2E: Yükleme → İlerleme → Tamam", () =>
 
     // Örnek kayıt seç ve tarayıcıda anlık dalga çizimini doğrula
     await page.getByTestId("ornek-kayit-baglantisi").click();
-    await page.getByTestId("ornek-ornek-sldwj").click();
+    // Örnek listesi GET /api/ornekler ile gelir
+    await page.getByTestId("ornek-sldwj_000.0-090.0").click();
 
     await expect(page.getByTestId("secili-dosya-adi")).toHaveText(
       "sldwj_000.0-090.0.wav"
@@ -51,12 +52,10 @@ test.describe("Konuşmacı Tespiti E2E: Yükleme → İlerleme → Tamam", () =>
       timeout: 10_000,
     });
 
-    // 4) SSE tamam olayıyla sonuç yer tutucu sayfasına geçiş
-    await expect(page).toHaveURL(/\/analiz\/[^/]+$/, { timeout: 12_000 });
-    await expect(page.getByTestId("sonuc-yer-tutucu")).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: /Sonuç Ekranı/i })
-    ).toBeVisible();
+    // 4) SSE tamam olayıyla sonuç ekranına geçiş
+    await expect(page).toHaveURL(/\/analiz\/[^/]+$/, { timeout: 15_000 });
+    await expect(page.getByTestId("sonuc-sahnesi")).toBeVisible();
+    await expect(page.getByTestId("ozet-cumlesi")).toContainText("3 kişi konuşuyor");
     await expect(page.getByText("sldwj_000.0-090.0.wav")).toBeVisible();
   });
 
