@@ -203,17 +203,21 @@ def test_google_sub_isolation_and_history_isolation_even_with_same_email(tmp_pat
         LocalContext.request.reset(wrong_cookie)
 
 
-def test_authlib_client_config_enables_oidc_nonce_and_pkce(settings):
+def test_authlib_client_config_enables_oidc_nonce_and_pkce(settings, monkeypatch):
     client = _google_client(settings)
     assert client._server_metadata_url.endswith("openid-configuration")
     assert client.client_kwargs["scope"] == "openid email profile"
     assert client.client_kwargs["code_challenge_method"] == "S256"
-    client.server_metadata = {
-        "issuer": "https://accounts.google.com",
-        "authorization_endpoint": "https://accounts.google.test/auth",
-        "token_endpoint": "https://accounts.google.test/token",
-        "jwks_uri": "https://accounts.google.test/keys",
-    }
+
+    async def load_server_metadata():
+        return {
+            "issuer": "https://accounts.google.com",
+            "authorization_endpoint": "https://accounts.google.test/auth",
+            "token_endpoint": "https://accounts.google.test/token",
+            "jwks_uri": "https://accounts.google.test/keys",
+        }
+
+    monkeypatch.setattr(client, "load_server_metadata", load_server_metadata)
     authorization = asyncio.run(client.create_authorization_url(settings.callback_url))
     params = parse_qs(urlsplit(authorization["url"]).query)
     assert params["response_type"] == ["code"]
