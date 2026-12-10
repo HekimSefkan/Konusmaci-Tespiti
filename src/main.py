@@ -11,6 +11,8 @@ import sys
 import time
 import warnings
 
+import numpy as np
+
 from . import cikti, kumeleme, oznitelik, ses_girdi, vad, varsayilanlar
 
 MIN_KONUSMA_SN = 1.5  # bundan kısa toplam konuşmada uyarı verilir
@@ -49,9 +51,38 @@ def _hat_segmentleri(bolgeler, pencereler, X, konusmaci_sayisi=None, esik=None,
     return cikti.segmentleri_birlestir(pencereler, etiketler)
 
 
+ECAPA_ILERLEME_DILIMI = 64  # ilerleme verilirse ECAPA pencereleri bu kadarlık dilimlerle işlenir
+
+
+def _ilerle(ilerleme, ad: str, oran: float, metin: str, **ek) -> None:
+    if ilerleme is not None:
+        ilerleme(ad, oran, metin, **ek)
+
+
+def _vektorler_ilerlemeli(ses, sr, pencereler, yontem, ilerleme):
+    """oznitelik.vektorler; ilerleme verilmişse ECAPA'yı dilimler halinde çalıştırıp her dilimden sonra bildirir.
+
+    ilerleme None iken (varsayılan) tek çağrı yapılır, davranış değişmez. Dilimlerde toplu dolgu bileşimi
+    değiştiği için vektörler yalnızca kayan nokta yuvarlaması kadar farklı olabilir.
+    """
+    if ilerleme is None:
+        return oznitelik.vektorler(ses, sr, pencereler, yontem)
+    toplam = len(pencereler)
+    if yontem != "ecapa" or toplam <= ECAPA_ILERLEME_DILIMI:
+        X = oznitelik.vektorler(ses, sr, pencereler, yontem)
+        _ilerle(ilerleme, "oznitelik", 1.0, f"Ses izleri çıkarıldı ({toplam} pencere)")
+        return X
+    parcalar = []
+    for i in range(0, toplam, ECAPA_ILERLEME_DILIMI):
+        parcalar.append(oznitelik.vektorler(ses, sr, pencereler[i:i + ECAPA_ILERLEME_DILIMI], yontem))
+        bitti = min(i + ECAPA_ILERLEME_DILIMI, toplam)
+        _ilerle(ilerleme, "oznitelik", bitti / toplam, f"Ses izleri çıkarılıyor ({bitti}/{toplam} pencere)")
+    return np.vstack(parcalar)
+
+
 def _hat_ayrintili(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_sayisi: int | None = None,
                    esik: float | None = None, maks_sure_sn: float | None = ses_girdi.MAKS_SURE_SN,
-                   min_destek_pencere: int = 0) -> dict:
+                   min_destek_pencere: int = 0, ilerleme=None) -> dict:
     """Hattı çalıştırır; segmentlerle birlikte ara bilgileri de döndürür (dosya yazmaz).
 
     esik None ve konuşmacı sayısı verilmemişse yöntemin ayarlanmış eşiği
@@ -61,31 +92,44 @@ def _hat_ayrintili(girdi: str, yontem: str = VARSAYILAN_YONTEM, konusmaci_sayisi
     vektörler; kısa/sessiz kayıtta None), "esik" (kullanılan; konuşmacı sayısı verildiyse None),
     "sureler": {"okuma", "vad", "oznitelik", "kumeleme"} (sn)}.
     Hata: FileNotFoundError, ValueError (ses_girdi.ses_yukle ile aynı).
+
+    ilerleme (isteğe bağlı, varsayılan None): ``ilerleme(ad, oran, metin, **ek)``; ad "okuma", "vad",
+    "oznitelik" veya "kumeleme", oran 0-1. VAD bitince ``ek = {"bolgeler": [...]}`` gelir. ECAPA'da
+    pencereler ECAPA_ILERLEME_DILIMI'lik dilimlerle işlenir ve her dilimden sonra bildirilir.
     """
     if esik is None and konusmaci_sayisi is None:
         esik = varsayilanlar.esik(yontem)
+    _ilerle(ilerleme, "okuma", 0.0, "Ses okunuyor")
     t0 = time.perf_counter()
     ses, sr = ses_girdi.ses_yukle(girdi, maks_sure_sn)
     t1 = time.perf_counter()
+    _ilerle(ilerleme, "okuma", 1.0, "Ses okundu")
+    _ilerle(ilerleme, "vad", 0.0, "Konuşma bölgeleri taranıyor")
     bolgeler = vad.konusma_bolgeleri(ses, sr)
     t2 = time.perf_counter()
+    _ilerle(ilerleme, "vad", 1.0, f"{len(bolgeler)} konuşma bölgesi bulundu", bolgeler=list(bolgeler))
     pencereler, X = [], None
     if bolgeler and kisa_konusma(bolgeler):
         warnings.warn(f"{girdi}: konuşma {MIN_KONUSMA_SN} sn'den kısa; tek konuşmacı varsayıldı")
     elif bolgeler:
         pencereler = oznitelik.pencerele(bolgeler)
-        X = oznitelik.vektorler(ses, sr, pencereler, yontem)
+        _ilerle(ilerleme, "oznitelik", 0.0, "Ses izleri çıkarılıyor")
+        X = _vektorler_ilerlemeli(ses, sr, pencereler, yontem, ilerleme)
         if yontem == "mfcc":
             olcek = varsayilanlar.mfcc_olcek()
             if olcek is None:
                 warnings.warn("MFCC ölçeği src/varsayilanlar.json'da yok; ham MFCC kümeleniyor")
             X = oznitelik.olcekle(X, olcek)
     t3 = time.perf_counter()
+    if not pencereler:  # konuşma yok ya da çok kısa: öznitelik aşaması atlandı
+        _ilerle(ilerleme, "oznitelik", 1.0, "Ses izi çıkarılacak konuşma yok")
+    _ilerle(ilerleme, "kumeleme", 0.0, "Konuşmacılar kümeleniyor")
     segmentler = _hat_segmentleri(
         bolgeler, pencereler, X, konusmaci_sayisi, esik,
         min_destek_pencere,
     )
     t4 = time.perf_counter()
+    _ilerle(ilerleme, "kumeleme", 1.0, "Kümeleme tamamlandı")
     sureler = {"okuma": t1 - t0, "vad": t2 - t1, "oznitelik": t3 - t2, "kumeleme": t4 - t3}
     return {"segmentler": segmentler, "ses_sn": len(ses) / sr, "ses": ses, "sr": sr, "bolgeler": bolgeler,
             "pencereler": pencereler, "X": X, "esik": None if konusmaci_sayisi is not None else esik,
