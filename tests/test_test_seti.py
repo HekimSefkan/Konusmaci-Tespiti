@@ -277,3 +277,106 @@ def test_appledouble_dosyalari_ses_sayilmaz(tmp_path):
     for ad in ("aaa.wav", "._aaa.wav"):
         (klasor / ad).write_bytes(b"x")
     assert list(test_seti.klasor_wavlari(str(tmp_path / "hf"))) == ["aaa"]
+
+# ---------------------------------------------------------------------------
+# Yapılandırma deneyleri (E4 ve E4+E8+E7)
+# ---------------------------------------------------------------------------
+
+def test_yapilandirmalar_varsayilanlar_jsondan():
+    y = test_seti.yapilandirmalar()
+    assert list(y) == ["E4", "E4+E8+E7"] == list(test_seti.YAPILANDIRMA_ADLARI)
+    assert y["E4"] == {"silero_esik": 0.5, "min_sessizlik_ms": 300, "min_destek_pencere": 0,
+                       "sinir_iyilestirme": False, "esik": 0.79346}
+    assert y["E4+E8+E7"] == {"silero_esik": 0.4, "min_sessizlik_ms": 300, "min_destek_pencere": 4,
+                             "sinir_iyilestirme": True, "esik": 0.79346}
+
+
+def test_kosu_baslat_uyarir_ve_karisikligi_engeller(tmp_path):
+    d = str(tmp_path)
+    a = test_seti.yapilandirmalar()
+    k = test_seti.kosu_baslat(d, "E4", a["E4"], 232, "abc12345def")
+    assert k["durum"] == "yeni" and k["onceki"] is None
+    # yarım kalmış çalıştırma: checkpoint'ten devam
+    assert test_seti.kosu_baslat(d, "E4", a["E4"], 232)["durum"] == "devam"
+    test_seti.kosu_bitir(d, "E4", tamam=False)
+    assert test_seti.kosu_baslat(d, "E4", a["E4"], 232)["durum"] == "devam"
+    test_seti.kosu_bitir(d, "E4", tamam=True)
+    k = test_seti.kosu_baslat(d, "E4", a["E4"], 232)
+    assert k["durum"] == "tamam" and k["mesaj"].startswith("UYARI") and "abc12345" in k["mesaj"]
+    assert len(json.load(open(os.path.join(d, "kosular.json"), encoding="utf-8"))) == 1
+    # aynı ad başka ayarla ya da aynı ayar başka adla: sonuçlar karışmasın
+    with pytest.raises(ValueError, match="başka ayarla"):
+        test_seti.kosu_baslat(d, "E4", a["E4+E8+E7"], 232)
+    with pytest.raises(ValueError, match="aynı ayar"):
+        test_seti.kosu_baslat(d, "E4-yeniden", a["E4"], 232)
+    # ikinci yapılandırma ayrı kaydedilir
+    assert test_seti.kosu_baslat(d, "E4+E8+E7", a["E4+E8+E7"], 232)["durum"] == "yeni"
+
+
+def test_yapilandirma_karsilastirma_dev_degerleri(tmp_path):
+    ozet = tmp_path / "ozet.csv"
+    toplu.ozet_yaz(str(ozet), {"deney": "E4", "kayit_sayisi": 232, "der": 0.07, "jer_ort": 0.12, "mikro_f1": 0.6,
+                               "toplam_sure_sn": 1, "toplam_ses_sn": 1, "atlanan": 0})
+    e4, secilen = test_seti.yapilandirma_karsilastirma(str(ozet))
+    assert (e4["dev_der"], e4["dev_jer"], e4["dev_f1"], e4["dev_kayit"]) == (0.0637, 0.1071, 0.636, 108)
+    assert (e4["test_der"], e4["test_kayit"]) == (0.07, 232)
+    assert (secilen["dev_der"], secilen["dev_jer"], secilen["dev_f1"]) == (0.0546, 0.1106, 0.684)
+    assert math.isnan(secilen["test_der"])  # henüz çalıştırılmadı
+
+
+def test_yapilandirma_calistir_checkpoint_ve_ayarlar(tmp_path, monkeypatch):
+    pytest.importorskip("pyannote.metrics")
+    pytest.importorskip("sklearn")
+    import numpy as np
+    from sentetik_veri import kayit_uret, ortam_kur
+
+    kayitlar = {f"kayit{i}": kayit_uret(i) for i in range(3)}
+    rttm, onbellek = ortam_kur(tmp_path, kayitlar)
+    alinan = []
+    gercek = toplu.ozellik_al
+
+    def ozellik(kaynak, kayit, dizin, yontemler=("mfcc", "ecapa"), silero_esik=None, min_konusma_ms=None,
+                min_sessizlik_ms=None):
+        alinan.append((kayit, silero_esik, min_sessizlik_ms))
+        return gercek(kaynak, kayit, dizin, yontemler)  # sentetik önbellek varsayılan VAD anahtarlı
+
+    monkeypatch.setattr(toplu, "ozellik_al", ozellik)
+    monkeypatch.setattr(toplu.SesKaynagi, "oku", lambda self, kayit: (np.zeros(16000 * 60, np.float32), 16000))
+    from src import oznitelik  # sınır iyileştirme aday pencerelerinin gömmesini ister; model yerine rastgele vektör
+    rng = np.random.default_rng(0)
+    monkeypatch.setattr(oznitelik, "vektorler", lambda ses, sr, pencereler, yontem: rng.normal(size=(len(pencereler), 192)))
+    cikti_dizin = str(tmp_path / "sonuc")
+    ayar = test_seti.yapilandirmalar()["E4+E8+E7"]
+    ad = "E4+E8+E7"
+    sessiz = lambda *a: None  # noqa: E731
+
+    ilk = test_seti.yapilandirma_calistir("yok.zip", rttm, ["kayit0", "kayit1"], ad, ayar, cikti_dizin, onbellek, sessiz)
+    assert ilk["kayit_sayisi"] == 2 and ilk["hatali"] == 0 and ilk["der"] < 0.3
+    assert {a[1:] for a in alinan} == {(0.4, 300)}  # VAD ayarı önbellek aramasına iletilir
+    # kaldığı yerden devam: yalnızca eksik kayıt işlenir
+    alinan.clear()
+    son = test_seti.yapilandirma_calistir("yok.zip", rttm, sorted(kayitlar), ad, ayar, cikti_dizin, onbellek, sessiz)
+    assert [a[0] for a in alinan] == ["kayit2"] and son["kayit_sayisi"] == 3
+    satirlar = toplu._csv_oku(os.path.join(cikti_dizin, f"{ad}.csv"))
+    assert sorted(r["kayit"] for r in satirlar) == sorted(kayitlar) and {r["deney"] for r in satirlar} == {ad}
+    assert os.path.isfile(os.path.join(cikti_dizin, ad, "kayit2.rttm"))
+    assert [r["deney"] for r in toplu._csv_oku(os.path.join(cikti_dizin, "ozet.csv"))] == [ad]
+    # eksik referans: kayıt hata günlüğüne yazılır, çalıştırma sürer
+    os.remove(os.path.join(rttm, "kayit1.rttm"))
+    e4 = test_seti.yapilandirmalar()["E4"]
+    r = test_seti.yapilandirma_calistir("yok.zip", rttm, sorted(kayitlar), "E4", e4, cikti_dizin, onbellek, sessiz)
+    assert r["kayit_sayisi"] == 2 and r["hatali"] == 1 and r["atlanan"] == 1
+    assert "kayit1" in open(os.path.join(cikti_dizin, toplu.HATA_GUNLUGU), encoding="utf-8").read()
+
+
+def test_kisa_ozet_her_yapilandirmanin_grup_ve_en_kotu_tablosu(tmp_path):
+    for ad in ("E4", "E4+E8+E7"):
+        test_seti._csv_yaz(str(tmp_path / f"gruplar_{ad}.csv"),
+                           [{"grup": "1", "kayit_sayisi": 3, "der": 0.1, "jer_ort": 0.1, "mikro_f1": 0.5,
+                             "makro_f1": 0.5}], test_seti.GRUP_SUTUNLARI)
+        test_seti._csv_yaz(str(tmp_path / f"en_kotu_{ad}.csv"),
+                           [{"kayit": "abc", "der": 0.3, "jer": 0.3, "f1": 0.3, "ses_sn": 60, "ref_konusmaci": 2,
+                             "sistem_konusmaci": 3}], test_seti.EN_KOTU_SUTUNLARI)
+    m = test_seti.kisa_ozet(str(tmp_path))
+    for ad in ("E4", "E4+E8+E7"):
+        assert f"# {ad} konuşmacı sayısı grupları (test)" in m and f"# {ad} en kötü 10 (test)" in m
