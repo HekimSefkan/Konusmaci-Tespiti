@@ -197,7 +197,7 @@ export function SegmentTablosu({
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-[var(--studio-border)]">
-        <div className="min-w-0 sm:min-w-[590px]">
+        <div className="min-w-[400px] sm:min-w-[590px]">
           <div
             role="table"
             aria-label="Konuşma segmentleri"
@@ -208,7 +208,7 @@ export function SegmentTablosu({
                 <div
                   key={group.id}
                   role="row"
-                  className="grid grid-cols-[minmax(90px,2fr)_minmax(60px,1.3fr)_minmax(48px,1fr)_minmax(48px,1fr)] border-b border-[var(--studio-border)] bg-[var(--studio-bg-elevated)]/60 px-3 text-left text-xs font-semibold text-[var(--studio-fg-muted)]"
+                  className="grid grid-cols-[minmax(112px,2fr)_minmax(84px,1.3fr)_minmax(64px,1fr)_minmax(64px,1fr)] gap-x-2 border-b border-[var(--studio-border)] bg-[var(--studio-bg-elevated)]/60 px-3 text-left text-xs font-semibold text-[var(--studio-fg-muted)]"
                 >
                   {group.headers.map((header) => {
                     const yon = header.column.getIsSorted();
@@ -267,7 +267,7 @@ export function SegmentTablosu({
                           satiriCal(virtualSatir.index);
                         }
                       }}
-                      className="absolute left-0 grid w-full grid-cols-[minmax(90px,2fr)_minmax(60px,1.3fr)_minmax(48px,1fr)_minmax(48px,1fr)] items-center border-b border-[var(--studio-border)] px-3 text-sm text-[var(--studio-fg)] outline-none hover:bg-[var(--studio-accent)]/8 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--studio-focus)] data-[aktif=1]:bg-[var(--studio-accent)]/12"
+                      className="absolute left-0 grid w-full grid-cols-[minmax(112px,2fr)_minmax(84px,1.3fr)_minmax(64px,1fr)_minmax(64px,1fr)] gap-x-2 items-center border-b border-[var(--studio-border)] px-3 text-sm text-[var(--studio-fg)] outline-none hover:bg-[var(--studio-accent)]/8 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--studio-focus)] data-[aktif=1]:bg-[var(--studio-accent)]/12"
                       style={{
                         height: virtualSatir.size,
                         transform: `translateY(${virtualSatir.start}px)`,

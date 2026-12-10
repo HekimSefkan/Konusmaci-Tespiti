@@ -26,7 +26,8 @@ Sistem sesi 16 kHz mono'ya çevirir, Silero VAD ile konuşma bölgelerini bulur,
 ├── src/                # Kaynak kodlar (her dosyanın sahibi CONTRIBUTING.md'de)
 ├── tests/              # Testler (python tests/test_arayuz.py)
 ├── docs/               # Belgeler; modüller arası arayüz sözleşmesi: docs/arayuz.md
-├── app.py              # Web arayüzü (python app.py)
+├── app.py              # Web arayüzü (python app.py --web: yeni arayüz + API; python app.py: klasik Gradio)
+├── web/                # Yeni web arayüzü (Vite + React + TypeScript; bkz. web/TASARIM.md)
 ├── requirements.txt    # Python bağımlılıkları
 ├── CONTRIBUTING.md     # Dal, PR ve commit kuralları
 └── README.md           # Proje tanıtım dosyası
@@ -44,6 +45,23 @@ ECAPA'da hat varsayılan olarak dev eğitim yarısında seçilen **E4+E8+E7** ya
 ECAPA CPU iş parçacığı sayısı varsayılan olarak `min(4, os.cpu_count() or 1)` değerindedir; `KT_ECAPA_CPU_THREADS` ile değiştirilebilir. İsteğe bağlı `KT_ECAPA_CPU_INTEROP_THREADS` PyTorch'un iş parçacıkları arası sayısını ayarlar. Örneğin `KT_ECAPA_CPU_THREADS=4 KT_ECAPA_CPU_INTEROP_THREADS=1 python app.py`. Ayarlar Silero içe aktarıldıktan sonra uygulanır; CUDA kullanılabilir olduğunda PyTorch iş parçacığı ayarlarına dokunulmaz. Docker Compose CPU kipinde 4/1 değerlerini verir; `.env` ile değiştirebilirsiniz.
 
 ## Arayüzü çalıştırma
+
+### Yeni web arayüzü (önerilen)
+
+`web/` altındaki yeni arayüz (ses stüdyosu kimliği: konuşmacı küreleri, renkli dalga biçimi, ayrıntılar ve teknik görünüm) FastAPI katmanı (`src/api/`, sözleşme: [docs/api.md](docs/api.md)) üzerinden çalışır. Tek komutla ikisi birlikte açılır:
+
+```bash
+cd web && npm ci && npm run build && cd ..   # arayüzü bir kez derleyin (web/dist)
+python app.py --web                          # http://127.0.0.1:7860 (arayüz kökte, API /api'de, klasik Gradio /klasik'te)
+```
+
+Demo kilidi için `KT_DEMO_SIFRE` verin (tanımlıysa arayüz önce şifre ister; oturum çerezi 12 saat geçerlidir); örnek kayıtlar için `KT_ORNEK_DIZIN`, diğer ayarlar için [docs/api.md](docs/api.md) bölüm 2. Akış: ses yükle ya da örnek seç → canlı ilerleme (SSE) → sonuç ekranı (kim ne kadar konuştu, konuşma akışı, oynatıcı) → **Ayrıntıları göster** (segment tablosu, konuşmacı adlandırma, konuşmacı sayısı/hassasiyetle yeniden analiz, RTTM/CSV/JSON indirme) → **Teknik görünüm** (DER, aşama süreleri, benzerlik matrisi) ve **Nasıl çalışır?** sayfası. Varsayılan hat E4+E8+E7'dir; `KT_HAT=e4` eski hattı verir.
+
+**Colab'da:** [notebooks/web_demo.ipynb](notebooks/web_demo.ipynb) defterini açın; defter GPU'yu denetler, bağımlılıkları kurar, `web/dist` yoksa (ve `npm` varsa) arayüzü derler, `KT_DEMO_SIFRE`'yi Colab Gizli Anahtarları'ndan okur ve `python app.py --web`'i bir `cloudflared` tüneliyle genel adrese açar.
+
+**Geliştirme:** `cd web && npm run dev` (Vite, `/api` isteklerini `127.0.0.1:7860`'a yönlendirir) ya da API olmadan `VITE_SAHTE_API=1 npm run dev` (MSW sahte API). Testler internetsiz çalışır: `npm test` (Vitest), `npm run test:e2e` (Playwright + MSW), `npm run test:e2e:gercek` (gerçek FastAPI + sahte hat, model indirmez; önce `npm run build`).
+
+### Klasik Gradio arayüzü
 
 Gradio web arayüzü ses dosyasını (WAV, MP3, FLAC; en fazla 1800 sn) hattan geçirir; kimin ne zaman konuştuğunu, konuşmacı değişim noktalarını ve referans verilirse doğruluğu (DER, JER, değişim F1; ±0,25 sn collar, örtüşme dahil) gösterir.
 
@@ -83,8 +101,8 @@ Ayarlar (eşikler, MFCC ölçeği) yalnızca VoxConverse dev setinin eğitim yar
 | Deney | Dev DER | Test DER | Test JER | Test değişim F1 |
 |---|---|---|---|---|
 | E2 – MFCC + AHC | %28,29 | %36,66 | %60,88 | 0,259 |
-| **E4 – ECAPA + AHC** | **%6,13** | **%9,23** | **%17,93** | **0,571** |
-| E4+E8+E7 – ECAPA + VAD ayarı + küme birleştirme + sınır iyileştirme (varsayılan) | %5,46 (değerlendirme yarısı) | %8,64 | %19,52 | 0,592 |
+| E4 – ECAPA + AHC | %6,13 | %9,23 | %17,93 | 0,571 |
+| **E4+E8+E7 – ECAPA + VAD ayarı + küme birleştirme + sınır iyileştirme (varsayılan)** | **%5,46 (değerlendirme yarısı)** | **%8,64** | **%19,52** | **0,592** |
 | E5 – ECAPA + değişim modeli (eşik 0,70) | %8,69 | %10,78 | %21,84 | 0,545 |
 
 E4 test sonucu Hafta 9'da yeniden çalıştırıldı ve birebir aynı çıktı (%9,23 / %17,93 / 0,571). E4+E8+E7 ayarları dev eğitim yarısında seçildi, test seti bir kez çalıştırıldı. JER artışı: az konuşan kişilerin kümeleri birleştirildiği için JER'de kayıp, DER ve F1'de kazanç var.

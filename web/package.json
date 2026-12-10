@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:gercek": "playwright test -c playwright.gercek.config.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.1",

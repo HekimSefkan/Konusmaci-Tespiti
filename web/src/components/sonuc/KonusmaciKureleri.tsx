@@ -107,6 +107,8 @@ export function KonusmaciKureleri({
     [konusmacilar.length]
   );
   const kartGenislik = kartGenisligi(konusmacilar.length);
+  /** Mobilde (sm altı) yan yana sığmayan kalabalıkta yana kaydırma ipucu gösterilir */
+  const kaydirilabilir = konusmacilar.length > 2;
 
   if (konusmacilar.length === 0) {
     return (
@@ -128,7 +130,21 @@ export function KonusmaciKureleri({
         </p>
       </div>
 
-      <ul className="flex flex-wrap justify-center gap-x-5 gap-y-8">
+      {/* Mobilde küreler alt alta dizilmez, yana kaydırılır (az kişide ortalanır, çok kişide soldan başlar);
+          geniş ekranda satırlara sarılır. Kaydırma kabı yatay kırptığından halo için dikey boşluk bırakılır. */}
+      <ul
+        data-testid="kureler-listesi"
+        aria-label={
+          kaydirilabilir ? "Konuşmacılar (yana kaydırılabilir)" : "Konuşmacılar"
+        }
+        tabIndex={kaydirilabilir ? 0 : undefined}
+        className={cn(
+          "kure-seridi -mx-1 flex gap-x-5 px-1",
+          "max-sm:snap-x max-sm:snap-mandatory max-sm:overflow-x-auto max-sm:pb-3 max-sm:pt-4",
+          "max-sm:[&>li:first-child]:ml-auto max-sm:[&>li:last-child]:mr-auto",
+          "sm:flex-wrap sm:justify-center sm:gap-y-8"
+        )}
+      >
         {konusmacilar.map((kisi, sira) => {
           const renk = renkBul(kisi.kod);
           const cap = kureCapi(kisi.pay, enKucuk, enBuyuk);
@@ -153,7 +169,7 @@ export function KonusmaciKureleri({
               data-testid={`konusmaci-kuresi-${kisi.kod}`}
               data-durum={durum}
               style={{ width: kartGenislik }}
-              className="kure-kart flex flex-col items-center text-center"
+              className="kure-kart flex shrink-0 snap-center flex-col items-center text-center"
             >
               {/* Küre: konum kutusu sabit, içindeki katmanlar transform/opacity ile hareket eder */}
               <div
@@ -243,6 +259,14 @@ export function KonusmaciKureleri({
           );
         })}
       </ul>
+      {kaydirilabilir && (
+        <p
+          data-testid="kaydirma-ipucu"
+          className="text-center text-xs text-[var(--studio-fg-subtle)] sm:hidden"
+        >
+          ← Diğer konuşmacılar için yana kaydırın →
+        </p>
+      )}
     </div>
   );
 }
