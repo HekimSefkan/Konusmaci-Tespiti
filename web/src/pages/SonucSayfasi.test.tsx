@@ -164,7 +164,8 @@ describe("Sonuç ekranı", () => {
     expect(screen.getByTestId("ayrintilar-dugmesi")).toHaveAttribute("aria-expanded", "true");
     await user.click(screen.getByTestId("teknik-dugmesi"));
     expect(teknik).not.toHaveAttribute("hidden");
-    const teknikIcerik = await screen.findByTestId("teknik-gorunum");
+    // Teknik görünüm ayrı parça olarak (React.lazy) yüklenir; yavaş CI makinesinde 1 sn yetmeyebilir.
+    const teknikIcerik = await screen.findByTestId("teknik-gorunum", {}, { timeout: 5000 });
     expect(teknikIcerik).toHaveTextContent(
       "Aynı kişinin ses izleri bir arada toplanıyor"
     );
@@ -190,7 +191,9 @@ describe("Sonuç ekranı", () => {
     window.history.pushState({}, "", "/nasil-calisir");
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "Nasıl çalışır?" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Nasıl çalışır?" }, { timeout: 5000 })
+    ).toBeInTheDocument();
     expect(screen.getByText("Her pencere bir ses izine dönüşür")).toBeInTheDocument();
     expect(screen.getByText("Neleri akılda tutmalı?")).toBeInTheDocument();
     expect(screen.getByText(/aynı anda konuşursa/)).toBeInTheDocument();

@@ -3,7 +3,17 @@
 ## Proje Hakkında
 Bu proje, Fırat Üniversitesi Bilgisayar Mühendisliği Tasarım Dersi kapsamında **Grup 68** tarafından geliştirilmektedir. Projenin temel amacı; çoklu konuşmacı içeren ses kayıtlarını analiz ederek, "Kim, ne zaman konuştu?" sorusuna yanıt verebilen (Speaker Diarization) otomatik bir makine öğrenmesi sistemi tasarlamaktır. 
 
-Sistem sesi 16 kHz mono'ya çevirir, Silero VAD ile konuşma bölgelerini bulur, 1,5 sn'lik pencerelerden MFCC (26 boyut) veya ECAPA-TDNN (192 boyut) öznitelikleri çıkarır ve bunları kosinüs uzaklıklı AHC ile kümeler. Deneysel E5 yönteminde küçük bir MLP değişim noktalarını tahmin eder; yalnızca toplu deney hattında kullanılır. Sonuç RTTM, CSV veya JSON olarak yazılır; Gradio arayüzü ile tarayıcıdan kullanılabilir.
+Sistem sesi 16 kHz mono'ya çevirir, Silero VAD ile konuşma bölgelerini bulur, 1,5 sn'lik pencerelerden (0,75 sn kayma) MFCC (26 boyut) veya ECAPA-TDNN (192 boyut) öznitelikleri çıkarır ve bunları kosinüs uzaklıklı AHC ile kümeler. Varsayılan yapılandırma **E4+E8+E7**'dir: ECAPA + ayarlanmış VAD + küçük kümeleri birleştirme + sınır iyileştirme. Deneysel E5 yönteminde küçük bir MLP değişim noktalarını tahmin eder; yalnızca toplu deney hattında kullanılır. Sonuç RTTM, CSV veya JSON olarak yazılır.
+
+Sistem tarayıcıdan, modern bir web arayüzüyle kullanılır: dosya yükleme, hazır örnekler veya Google Drive / HTTPS bağlantısı; canlı ilerleme; renkli dalga, konuşmacı küreleri ve konuşma akışı; isteyene ayrıntılar ve teknik görünüm; tarayıcıda saklanan analiz geçmişi. Güncel sürüm: [v1.0](https://github.com/HekimSefkan/Konusmaci-Tespiti/releases/tag/v1.0).
+
+| Karşılama | Sonuç |
+|---|---|
+| ![Karşılama ekranı](docs/ekran/karsilama.png) | ![Sonuç ekranı](docs/ekran/sonuc.png) |
+| **Teknik görünüm** | **Analiz geçmişi** |
+| ![Teknik görünüm](docs/ekran/teknik.png) | ![Analiz geçmişi](docs/ekran/gecmis.png) |
+
+Sonuç ve teknik görünüm görüntüleri Colab T4 GPU'da gerçek modellerle alındı (Drive bağlantısından açılan 4 konuşmacılı örnek, 78 sn ses, 1,5 sn işlem).
 
 ## Takım Üyeleri
 * **Hekim Sefkan Elik**: Veri ve Test
@@ -15,19 +25,23 @@ Sistem sesi 16 kHz mono'ya çevirir, Silero VAD ile konuşma bölgelerini bulur,
 * **Ses ve öznitelik:** soundfile, librosa, torchaudio, Silero VAD, SpeechBrain (ECAPA-TDNN)
 * **Kümeleme ve öğrenme:** scikit-learn, SciPy, PyTorch
 * **Değerlendirme:** pyannote.metrics (DER, JER) ve kendi değişim F1 ölçümümüz
-* **Arayüz:** Gradio, Plotly
-* **Çalışma ortamı:** Google Colab ve Google Drive, Docker (isteğe bağlı)
+* **Web arayüzü:** React + TypeScript (Vite), Tailwind CSS, shadcn/ui, Motion, wavesurfer.js, TanStack Query/Table/Virtual; testler Vitest, Playwright ve MSW
+* **API:** FastAPI (SSE ile canlı ilerleme), httpx
+* **Klasik arayüz:** Gradio, Plotly
+* **Çalışma ortamı:** Google Colab (T4 GPU) ve Google Drive, cloudflared tüneli, GitHub Actions; Docker (isteğe bağlı)
 
 ## Proje Klasör Yapısı
 ```text
 ├── data/               # RTTM referansları, veri araçları (ses dosyaları burada değil, Drive'da)
 │   ├── sample/         # Örnek kayıtların referans RTTM'leri
 │   └── tools/          # Veri hazırlama betikleri
-├── src/                # Kaynak kodlar (her dosyanın sahibi CONTRIBUTING.md'de)
-├── tests/              # Testler (python tests/test_arayuz.py)
-├── docs/               # Belgeler; modüller arası arayüz sözleşmesi: docs/arayuz.md
-├── app.py              # Web arayüzü (python app.py --web: yeni arayüz + API; python app.py: klasik Gradio)
-├── web/                # Yeni web arayüzü (Vite + React + TypeScript; bkz. web/TASARIM.md)
+├── src/                # Ses ve model hattı (her dosyanın sahibi CONTRIBUTING.md'de)
+│   └── api/            # FastAPI katmanı (sözleşme: docs/api.md)
+├── web/                # Web arayüzü (Vite + React + TypeScript; tasarım: web/TASARIM.md)
+├── notebooks/          # Colab defterleri (deneyler, test değerlendirmesi, uzun kayıt, web demosu)
+├── tests/              # Python testleri (pytest; model indirmeden ve internetsiz)
+├── docs/               # Belgeler: arayüz sözleşmesi, API, deneyler, sözlük, ekran görüntüleri
+├── app.py              # python app.py --web: web arayüzü + API; python app.py: klasik Gradio
 ├── requirements.txt    # Python bağımlılıkları
 ├── CONTRIBUTING.md     # Dal, PR ve commit kuralları
 └── README.md           # Proje tanıtım dosyası
@@ -46,18 +60,20 @@ ECAPA CPU iş parçacığı sayısı varsayılan olarak `min(4, os.cpu_count() o
 
 ## Arayüzü çalıştırma
 
-### Yeni web arayüzü (önerilen)
+### Web arayüzü (önerilen)
 
-`web/` altındaki yeni arayüz (ses stüdyosu kimliği: konuşmacı küreleri, renkli dalga biçimi, ayrıntılar ve teknik görünüm) FastAPI katmanı (`src/api/`, sözleşme: [docs/api.md](docs/api.md)) üzerinden çalışır. Tek komutla ikisi birlikte açılır:
+**En kolay yol, Colab:** [notebooks/web_demo.ipynb](notebooks/web_demo.ipynb) defterini Colab'da açın, çalışma zamanını T4 GPU yapın, sol menüdeki **Gizli Anahtarlar**'a `KT_DEMO_SIFRE` adıyla bir demo şifresi ekleyin ("Not defterinden erişim" açık) ve **Tümünü çalıştır** deyin. Defter bağımlılıkları kurar, arayüzü derler ve `python app.py --web`'i bir `cloudflared` tüneliyle genel bir `trycloudflare.com` adresine açar. Adres her çalıştırmada değişir; arayüz önce demo şifresini sorar. Aynı adresin sonuna `/klasik` eklenirse eski Gradio arayüzü açılır.
+
+`web/` altındaki arayüz (ses stüdyosu kimliği: konuşmacı küreleri, renkli dalga biçimi, ayrıntılar ve teknik görünüm) FastAPI katmanı (`src/api/`, sözleşme: [docs/api.md](docs/api.md)) üzerinden çalışır. Yerelde tek komutla ikisi birlikte açılır:
 
 ```bash
 cd web && npm ci && npm run build && cd ..   # arayüzü bir kez derleyin (web/dist)
 python app.py --web                          # http://127.0.0.1:7860 (arayüz kökte, API /api'de, klasik Gradio /klasik'te)
 ```
 
-Demo kilidi için `KT_DEMO_SIFRE` verin (tanımlıysa arayüz önce şifre ister; oturum çerezi 12 saat geçerlidir); örnek kayıtlar için `KT_ORNEK_DIZIN`, diğer ayarlar için [docs/api.md](docs/api.md) bölüm 2. Akış: ses yükle ya da örnek seç → canlı ilerleme (SSE) → sonuç ekranı (kim ne kadar konuştu, konuşma akışı, oynatıcı) → **Ayrıntıları göster** (segment tablosu, konuşmacı adlandırma, konuşmacı sayısı/hassasiyetle yeniden analiz, RTTM/CSV/JSON indirme) → **Teknik görünüm** (DER, aşama süreleri, benzerlik matrisi) ve **Nasıl çalışır?** sayfası. Varsayılan hat E4+E8+E7'dir; `KT_HAT=e4` eski hattı verir.
+Demo kilidi için `KT_DEMO_SIFRE` verin (tanımlıysa arayüz önce şifre ister; oturum çerezi 12 saat geçerlidir); örnek kayıtlar için `KT_ORNEK_DIZIN`, diğer ayarlar için [docs/api.md](docs/api.md) bölüm 2. Akış: ses yükle, örnek seç ya da **Bağlantıdan ekle** (herkese açık Google Drive linki veya doğrudan HTTPS ses linki; yalnızca HTTPS, iç ağ adresleri reddedilir, boyut ve süre sınırı var) → canlı ilerleme (SSE) → sonuç ekranı (kim ne kadar konuştu, konuşma akışı, oynatıcı) → **Ayrıntıları göster** (segment tablosu, konuşmacı adlandırma, konuşmacı sayısı/hassasiyetle yeniden analiz, RTTM/CSV/JSON indirme) → **Teknik görünüm** (DER/JER/F1 ve hatalı süre oranı, ses izi haritası, benzerlik matrisi, aşama süreleri, ham RTTM) ve **Nasıl çalışır?** sayfası. Doğruluk ölçüleri için analizden önce **İsteğe bağlı ayarlar → Referans RTTM** verilir (`data/sample/` içindeki RTTM'ler örnek kayıtlarla aynı adlıdır). Biten analizler **Geçmiş** panelinde tarayıcıda (IndexedDB, en çok 30 kayıt; 50 MB altı ses de) saklanır ve sunucuya gitmeden yeniden açılır. Varsayılan hat E4+E8+E7'dir; `KT_HAT=e4` eski hattı verir.
 
-**Colab'da:** [notebooks/web_demo.ipynb](notebooks/web_demo.ipynb) defterini açın; defter GPU'yu denetler, bağımlılıkları kurar, `web/dist` yoksa (ve `npm` varsa) arayüzü derler, `KT_DEMO_SIFRE`'yi Colab Gizli Anahtarları'ndan okur ve `python app.py --web`'i bir `cloudflared` tüneliyle genel adrese açar.
+Derlenmiş arayüz her `main` güncellemesinde GitHub Actions ile [web-son](https://github.com/HekimSefkan/Konusmaci-Tespiti/releases/tag/web-son) sürümüne `web-dist.zip` olarak yüklenir.
 
 **Geliştirme:** `cd web && npm run dev` (Vite, `/api` isteklerini `127.0.0.1:7860`'a yönlendirir) ya da API olmadan `VITE_SAHTE_API=1 npm run dev` (MSW sahte API). Testler internetsiz çalışır: `npm test` (Vitest), `npm run test:e2e` (Playwright + MSW), `npm run test:e2e:gercek` (gerçek FastAPI + sahte hat, model indirmez; önce `npm run build`).
 
@@ -90,7 +106,7 @@ Varsayılan olarak yalnızca `http://127.0.0.1:7860` adresinde yerel çalışır
 
 Güvenlik: aynı e-postaya 5 hatalı girişten sonra 5 dk bekleme; her işlem önce oturumu sunucuda doğrular; API sayfası ve istemci erişimi kapalıdır. Arayüz mantığı `src/arayuz.py`, hesaplar `src/hesap.py`, geçmiş `src/gecmis.py`, etkileşimli çizimler `src/gorsel_etkilesimli.py`'dedir (ayrıntı: [docs/arayuz.md](docs/arayuz.md) 3.15–3.18).
 
-### Hafta 8: Docker ve Google OIDC
+### Docker ve Google girişi (isteğe bağlı, klasik arayüz)
 
 Yerel ve Docker kullanımı varsayılan olarak loopback ile sınırlıdır. Yerel Gradio arayüzünde `--share` isteğe bağlı geçici bir genel bağlantı üretir; sabit public host henüz seçilmedi. İsteğe bağlı Google OIDC girişi için kararlı HTTPS URL ve Google OAuth ayarları gerekir; bunlar sağlanana kadar yerel e-posta/şifre girişi kullanılır. Sırlar repoya eklenmez. Ayrıntılar için [Hafta 8 dağıtım notlarına](docs/hafta8-web-deployment.md) bakın.
 
@@ -107,7 +123,11 @@ Ayarlar (eşikler, MFCC ölçeği) yalnızca VoxConverse dev setinin eğitim yar
 
 E4 test sonucu Hafta 9'da yeniden çalıştırıldı ve birebir aynı çıktı (%9,23 / %17,93 / 0,571). E4+E8+E7 ayarları dev eğitim yarısında seçildi, test seti bir kez çalıştırıldı. JER artışı: az konuşan kişilerin kümeleri birleştirildiği için JER'de kayıp, DER ve F1'de kazanç var.
 
-90 sn ses için medyan süre: Colab Tesla T4 GPU'da E4 1,31 sn, E4+E8+E7 1,51 sn. CPU'da ECAPA ortama göre 36–68 sn sürüyor.
+90 sn ses için medyan süre: Colab Tesla T4 GPU'da E4 1,31 sn, E4+E8+E7 1,51 sn (hedef ≤ 45 sn). CPU'da ECAPA ortama göre 36–68 sn sürüyor.
+
+**Uzun kayıtlar (Colab T4):** 30 dk 25 sn, 60 dk 64 sn, 120 dk 157 sn (tepe bellek 5,0 GB). 4.000 pencereyi aşan kayıtlarda kümeleme iki aşamalı çalışır; hız ve bellek kazancının bedeli olarak 30 dk'lık kayıtta DER 0,118'den 0,149'a çıkar. Ayrıntılar, konuşmacı sayısına göre kırılım ve sınırlılıklar: [docs/deneyler.md](docs/deneyler.md).
+
+**Sınırlılıklar:** Aynı anda konuşulan bölgeler tek konuşmacıya atanır; çok kısa konuşan kişiler başka bir kümeye katılabilir (JER artışının nedeni); müzik veya güçlü gürültü altındaki konuşmayı VAD kaçırabilir.
 
 ## Kurulum
 
@@ -158,7 +178,7 @@ E4 test sonucu Hafta 9'da yeniden çalıştırıldı ve birebir aynı çıktı (
 
 ### Google Colab
 
-Colab'ın varsayılan Python'u 3.10 değil, daha yenidir (Python 3.12 veya üstü olabilir; `!python --version` ile bakın). `requirements.txt` 3.12 için doğrulanmıştır; Colab'ın gerçekte denenmesi ekipçe yapılacaktır.
+Hazır defterler (`notebooks/`) kurulumu kendileri yapar ve Colab'ın kendi torch'unu kullanır; web arayüzü için [notebooks/web_demo.ipynb](notebooks/web_demo.ipynb) yeterlidir. Aşağıdaki adımlar yalnızca boş bir defterde elle kurulum içindir. Colab'ın varsayılan Python'u 3.10'dan yenidir (`!python --version` ile bakın); `requirements.txt` 3.12 için doğrulanmıştır.
 
 1. [colab.research.google.com](https://colab.research.google.com) adresinde **Yeni not defteri** açın. GPU gerekmez; varsayılan CPU çalışma zamanı yeterlidir.
 2. **Depoyu indirin.**

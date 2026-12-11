@@ -8,3 +8,6 @@ playwright-report/
 blob-report/
 playwright/.cache/
 *.tsbuildinfo
+
+# Ekran görüntüsü betiklerinin çıktısı (web/scripts/*_yakala.mjs)
+ekran-goruntuleri/
