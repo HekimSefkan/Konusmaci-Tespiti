@@ -120,7 +120,11 @@ export function TeknikGorunum({ sonuc, onPencereDinle }: TeknikGorunumProps) {
             <div className="mt-4">
               <p className="mb-2 text-sm font-medium">DER bileşenleri</p>
               <p className="mb-2 text-sm text-[var(--studio-fg-muted)]">
-                Hatalı süre: toplam konuşmanın %{hataYuzdesi.toFixed(1)}'i
+                Hatalı süre oranı: %
+                {hataYuzdesi.toLocaleString("tr-TR", {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}
               </p>
               <div
                 className="flex h-5 overflow-hidden rounded-full bg-[var(--studio-success)]"

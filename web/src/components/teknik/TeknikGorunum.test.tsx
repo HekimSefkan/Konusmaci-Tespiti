@@ -36,7 +36,7 @@ describe("DER bileşen çubuğu", () => {
 
     expect(toplamHataGenisligi).toBeCloseTo(0.2);
     expect(dogruSure).toHaveStyle({ width: "99.8%" });
-    expect(screen.getByText("Hatalı süre: toplam konuşmanın %0.2'i")).toBeInTheDocument();
+    expect(screen.getByText("Hatalı süre oranı: %0,2")).toBeInTheDocument();
   });
 
   it("yüksek DER'de doğru süre kadar boş alan bırakır", () => {
@@ -51,6 +51,6 @@ describe("DER bileşen çubuğu", () => {
 
     expect(toplamHataGenisligi).toBeCloseTo(75);
     expect(dogruSure).toHaveStyle({ width: "25%" });
-    expect(screen.getByText("Hatalı süre: toplam konuşmanın %75.0'i")).toBeInTheDocument();
+    expect(screen.getByText("Hatalı süre oranı: %75,0")).toBeInTheDocument();
   });
 });
