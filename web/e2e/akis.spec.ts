@@ -134,4 +134,36 @@ test.describe("Konuşmacı Tespiti E2E: Yükleme → İlerleme → Tamam", () =>
       )
       .toMatch(/^blob:/);
   });
+
+  test("bağlantı analizini geçmişe kaydeder ve sesten yoksun yerel sonucu açar", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByLabel("Erişim Şifresi").fill("demo-giris");
+    await page.getByTestId("giris-dugmesi").click();
+    await page.getByTestId("baglantidan-ekle-dugmesi").click();
+    await page
+      .getByTestId("ses-baglantisi-girdisi")
+      .fill("https://example.com/kayit.wav");
+    await page.getByTestId("baglanti-analiz-dugmesi").click();
+
+    await expect(page).toHaveURL(/\/analiz\/[^/]+$/, { timeout: 15_000 });
+    await expect(page.getByTestId("sonuc-sahnesi")).toBeVisible();
+    await page.getByTestId("gecmis-dugmesi").click();
+    await expect(page.getByTestId("gecmis-kaydi")).toContainText("baglantidan-ses.wav");
+    await page.getByTestId("gecmis-kaydi-ac").click();
+
+    await expect(page).toHaveURL(/\/analiz\/[^/]+\?yerel=1$/);
+    await expect(page.getByTestId("sonuc-sahnesi")).toBeVisible();
+    await expect(page.getByTestId("gecmis-ses-yok")).toHaveText(
+      "Ses bu cihazda saklanmadı."
+    );
+    await expect
+      .poll(() =>
+        page
+          .locator('[data-testid="ana-ses"]')
+          .evaluate((audio) => (audio as HTMLAudioElement).src)
+      )
+      .toBe("");
+  });
 });

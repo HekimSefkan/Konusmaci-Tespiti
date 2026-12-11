@@ -163,7 +163,7 @@ export function KarsilamaSayfasi() {
           sureSn: seciliSes?.sureSn,
           dalga: seciliSes?.dalga,
           baslangicSira: yanit.sira,
-          sesDosyasi: seciliSes.dosya,
+          sesDosyasi: seciliSes?.dosya ?? null,
         },
       });
     } catch (hata) {
