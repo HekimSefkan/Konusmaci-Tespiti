@@ -9,6 +9,7 @@ import {
   ChevronDown,
   FileAudio,
   FileText,
+  Link2,
   SlidersHorizontal,
   Sparkles,
   Upload,
@@ -61,6 +62,8 @@ export function KarsilamaSayfasi() {
 
   const [ayarlarAcik, setAyarlarAcik] = useState(false);
   const [orneklerAcik, setOrneklerAcik] = useState(false);
+  const [baglantiAcik, setBaglantiAcik] = useState(false);
+  const [baglantiMetni, setBaglantiMetni] = useState("");
   const [konusmaciSayisi, setKonusmaciSayisi] = useState("");
   const [hassasiyet, setHassasiyet] = useState("0.62");
   const [otomatikHassasiyet, setOtomatikHassasiyet] = useState(true);
@@ -129,7 +132,13 @@ export function KarsilamaSayfasi() {
   };
 
   const analizEt = async () => {
-    if (!seciliSes || gonderiliyor) return;
+    const sesBaglantisi = seciliSes ? "" : baglantiMetni.trim();
+    if ((!seciliSes && !sesBaglantisi) || gonderiliyor) {
+      if (!seciliSes && !sesBaglantisi) {
+        setHataMesaji("Lütfen analiz etmek için bir ses bağlantısı girin.");
+      }
+      return;
+    }
     setGonderiliyor(true);
     setHataMesaji(null);
 
@@ -140,8 +149,9 @@ export function KarsilamaSayfasi() {
 
     try {
       const yanit = await analizBaslat({
-        dosya: seciliSes.dosya ?? null,
-        ornek_kimlik: seciliSes.dosya ? null : seciliSes.ornekKimlik,
+        dosya: seciliSes?.dosya ?? null,
+        ornek_kimlik: seciliSes?.dosya ? null : seciliSes?.ornekKimlik,
+        baglanti: sesBaglantisi || null,
         konusmaci_sayisi: kSayisi,
         esik: esikDegeri,
         referans: referansRttm,
@@ -149,9 +159,9 @@ export function KarsilamaSayfasi() {
 
       navigate(`/analiz/${encodeURIComponent(yanit.id)}/ilerleme`, {
         state: {
-          dosyaAdi: seciliSes.ad,
-          sureSn: seciliSes.sureSn,
-          dalga: seciliSes.dalga,
+          dosyaAdi: seciliSes?.ad ?? "Bağlantıdaki ses",
+          sureSn: seciliSes?.sureSn,
+          dalga: seciliSes?.dalga,
           baslangicSira: yanit.sira,
         },
       });
@@ -284,7 +294,55 @@ export function KarsilamaSayfasi() {
                 >
                   Örnek kayıtla dene
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBaglantiAcik((acik) => !acik);
+                    setOrneklerAcik(false);
+                    setHataMesaji(null);
+                  }}
+                  data-testid="baglantidan-ekle-dugmesi"
+                  className="rounded-xl px-3 py-2 text-sm font-medium text-[var(--studio-accent)] underline-offset-4 hover:underline"
+                >
+                  <Link2 className="mr-1 inline h-4 w-4 align-[-3px]" />
+                  Bağlantıdan ekle
+                </button>
               </div>
+              {baglantiAcik && (
+                <div className="mt-5 w-full max-w-xl space-y-3 border-t border-[var(--studio-border)] pt-4 text-left">
+                  <label
+                    htmlFor="ses-baglantisi"
+                    className="block text-sm font-semibold text-[var(--studio-fg)]"
+                  >
+                    Ses dosyası bağlantısı
+                  </label>
+                  <Input
+                    id="ses-baglantisi"
+                    type="url"
+                    value={baglantiMetni}
+                    onChange={(e) => {
+                      setBaglantiMetni(e.target.value);
+                      setHataMesaji(null);
+                    }}
+                    placeholder="https://…"
+                    aria-label="Ses dosyası bağlantısı"
+                    data-testid="ses-baglantisi-girdisi"
+                    autoComplete="url"
+                  />
+                  <p className="text-xs leading-relaxed text-[var(--studio-fg-muted)]">
+                    Google Drive kullanıyorsanız dosya “Bağlantıya sahip olan herkes” ile paylaşılmalı.
+                    Diğer bağlantılar doğrudan HTTPS ses dosyasına işaret etmelidir.
+                  </p>
+                  <Button
+                    type="button"
+                    onClick={() => void analizEt()}
+                    disabled={gonderiliyor}
+                    data-testid="baglanti-analiz-dugmesi"
+                  >
+                    {gonderiliyor ? "Bağlantı alınıyor..." : "Bağlantıyı analiz et"}
+                  </Button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-4">

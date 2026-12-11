@@ -1,7 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "@/App";
+import { server } from "@/mocks/server";
 
 describe("Stüdyo iskelet akışı", () => {
   it("demo kilidinde hatalı şifreyi reddeder, geçerli şifreyle karşılama ekranını açar", async () => {
@@ -76,5 +78,40 @@ describe("Stüdyo iskelet akışı", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
     await user.click(temaDugmesi);
     expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("bağlantıdan ekleme alanı paylaşım ipucunu gösterir ve HTTP bağlantı hatasını Türkçe verir", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post("/api/analizler", () =>
+        HttpResponse.json(
+          {
+            hata: {
+              kod: "BAGLANTI_GECERSIZ",
+              mesaj: "Yalnızca HTTPS ses bağlantıları kabul edilir.",
+            },
+          },
+          { status: 400 }
+        )
+      )
+    );
+    window.sessionStorage.setItem("kt_oturum_acik", "1");
+    render(<App />);
+
+    await screen.findByRole("heading", { name: /Kim, ne zaman konuştu\?/i });
+    await user.click(screen.getByTestId("baglantidan-ekle-dugmesi"));
+    expect(
+      screen.getByText(/Bağlantıya sahip olan herkes/i)
+    ).toBeInTheDocument();
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Ses dosyası bağlantısı" }),
+      "http://example.com/kayit.wav"
+    );
+    await user.click(screen.getByTestId("baglanti-analiz-dugmesi"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Yalnızca HTTPS ses bağlantıları kabul edilir."
+    );
   });
 });
