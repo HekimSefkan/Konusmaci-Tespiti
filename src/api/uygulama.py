@@ -23,7 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
 from .. import arayuz, cikti, main as ana, onbellek as onb, ses_girdi
-from . import guvenlik, ornekler, sonuc as sn
+from . import baglanti, guvenlik, ornekler, sonuc as sn
 from .isleyici import ApiHatasi, Isinma, Isleyici, cihaz_bilgisi, modelleri_isit, varsayilan_hat, varsayilan_kumele
 from .kuyruk import Kayit, Kuyruk
 from .modeller import (AnalizBaslatYaniti, GirisIstegi, GirisYaniti, Ornek, SaglikYaniti, Sonuc,
@@ -224,10 +224,17 @@ def _korumali_rotalar() -> APIRouter:
             dosya = dosya if isinstance(dosya, UploadFile) and (dosya.filename or "") != "" else None
             ornek = form.get("ornek_kimlik")
             ornek = ornek if isinstance(ornek, str) and ornek.strip() != "" else None
-            if dosya is None and ornek is None:
-                raise ApiHatasi(400, "DOSYA_EKSIK", "Ses dosyası (dosya) veya örnek (ornek_kimlik) gönderin.")
-            if dosya is not None and ornek is not None:
-                raise ApiHatasi(400, "DOSYA_VE_ORNEK", "dosya ve ornek_kimlik birlikte gönderilemez; yalnızca biri.")
+            link = form.get("baglanti")
+            if isinstance(link, str):
+                link = link.strip() or None
+            elif link is not None:
+                raise ApiHatasi(400, "BAGLANTI_GECERSIZ", "Ses bağlantısı metin biçiminde olmalı.")
+            girdiler = sum(deger is not None for deger in (dosya, ornek, link))
+            if girdiler == 0:
+                raise ApiHatasi(400, "DOSYA_EKSIK", "Ses dosyası, örnek veya HTTPS bağlantısı gönderin.")
+            if girdiler > 1:
+                raise ApiHatasi(400, "DOSYA_VE_ORNEK",
+                                "dosya, ornek_kimlik ve baglanti alanlarından yalnızca biri gönderilebilir.")
             sayilar = (form.get("konusmaci_sayisi"), form.get("esik"))
             try:
                 if any(isinstance(s, UploadFile) for s in sayilar):
@@ -243,7 +250,13 @@ def _korumali_rotalar() -> APIRouter:
             klasor = os.path.join(d.kok, kimlik)
             os.makedirs(klasor)
             try:
-                kayit = await _kayit_hazirla(d, kimlik, klasor, dosya, ornek, referans_dosyasi, k, e)
+                baglanti_yolu = baglanti_adi = None
+                if link is not None:
+                    baglanti_yolu, baglanti_adi = await baglanti.indir(link, klasor, d.sinir)
+                kayit = await _kayit_hazirla(
+                    d, kimlik, klasor, dosya, ornek, referans_dosyasi, k, e,
+                    baglanti_yolu=baglanti_yolu, baglanti_adi=baglanti_adi,
+                )
             except BaseException:
                 shutil.rmtree(klasor, ignore_errors=True)
                 raise
@@ -313,16 +326,21 @@ def _korumali_rotalar() -> APIRouter:
     return r
 
 
-async def _kayit_hazirla(d, kimlik, klasor, dosya, ornek, referans_dosyasi, k, e) -> Kayit:
+async def _kayit_hazirla(d, kimlik, klasor, dosya, ornek, referans_dosyasi, k, e,
+                         *, baglanti_yolu=None, baglanti_adi=None) -> Kayit:
     """Sesi (yükleme veya örnek) analiz klasörüne koyar, özetini ve referansı hazırlar; Kayit döndürür."""
     referans_yolu = None
-    if dosya is not None:
-        dosya_adi = _dosya_adi_temizle(dosya.filename)
+    if dosya is not None or baglanti_yolu is not None:
+        dosya_adi = _dosya_adi_temizle(dosya.filename if dosya is not None else baglanti_adi)
         uzanti = os.path.splitext(dosya_adi)[1].lower()
         if uzanti not in ses_girdi.DESTEKLENEN:
             raise ApiHatasi(400, "DESTEKLENMEYEN_BICIM", "Desteklenmeyen dosya biçimi; WAV, MP3 veya FLAC yükleyin.")
         ses_yolu = os.path.join(klasor, sn.guvenli_ad(os.path.splitext(dosya_adi)[0]) + uzanti)
-        boyut = await anyio.to_thread.run_sync(_yukle_yaz, dosya.file, ses_yolu, d.sinir)
+        if dosya is not None:
+            boyut = await anyio.to_thread.run_sync(_yukle_yaz, dosya.file, ses_yolu, d.sinir)
+        else:
+            await anyio.to_thread.run_sync(os.replace, baglanti_yolu, ses_yolu)
+            boyut = os.path.getsize(ses_yolu)
         if boyut == 0:
             raise ApiHatasi(400, "DOSYA_BOS", "Yüklenen dosya boş.")
     else:

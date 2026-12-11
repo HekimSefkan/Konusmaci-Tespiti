@@ -39,7 +39,7 @@ Geliştirmede Vite `/api` isteklerini `http://127.0.0.1:7860`'a yönlendirir (`w
   `401 YETKISIZ` alır. SSE (`EventSource`) aynı kaynakta çerezi kendiliğinden gönderir. Aynı istemciden 5 hatalı şifreden sonra giriş 60 sn kapanır (`429 DENEME_COK`);
   tünel arkasında tüm istemciler aynı adresten göründüğü için bu sınır ortaktır.
 - **Kimlik (`id`):** 32 karakterlik küçük onaltılık dize (`[0-9a-f]{32}`); başka biçim `404 BULUNAMADI`.
-- **Yol güvenliği:** API sunucudaki hiçbir yolu kabul etmez; yalnızca yükleme veya `ornek_kimlik` vardır. Yüklenen dosyanın adı yola girmez
+- **Yol güvenliği:** API sunucudaki hiçbir yolu kabul etmez; yalnızca yükleme, `ornek_kimlik` veya güvenli ses bağlantısı vardır. Yüklenen dosyanın adı yola girmez
   (yalnızca son bileşen, `dosya_adi` alanında gösterilir; diskte güvenli ad kullanılır).
 - Sunucu açılırken Silero VAD ve ECAPA arka planda yüklenip 1 sn'lik sessizlikle ısıtılır; `saglik.hazir` bunu gösterir.
 
@@ -67,13 +67,14 @@ Geliştirmede Vite `/api` isteklerini `http://127.0.0.1:7860`'a yönlendirir (`w
 
 | Alan | Zorunlu | Açıklama |
 |---|---|---|
-| `dosya` | **`dosya` ile `ornek_kimlik`'ten tam olarak biri** | Ses dosyası (WAV, MP3, FLAC; en çok 1800 sn, en çok `KT_MAKS_YUKLEME_MB`) |
+| `dosya` | **`dosya`, `ornek_kimlik` ve `baglanti` alanlarından tam olarak biri** | Ses dosyası (WAV, MP3, FLAC; en çok 1800 sn, en çok `KT_MAKS_YUKLEME_MB`) |
 | `ornek_kimlik` | (aynısı) | `GET /api/ornekler` listesindeki `kimlik`. Desen `[A-Za-z0-9_.-]+` ve `KT_ORNEK_DIZIN`'de gerçekten var olan bir dosyanın uzantısız adı olmalıdır; yol bileşeni asla kabul edilmez (`ORNEK_GECERSIZ`/`ORNEK_YOK`). Örnek, analiz klasörüne kopyalanır. |
+| `baglanti` | (aynısı) | HTTPS doğrudan ses dosyası bağlantısı veya `drive.google.com` paylaşım bağlantısı. Drive dosyası herkese açık olmalıdır; onay sayfası desteklenir. YouTube ve doğrudan ses dosyası olmayan bağlantılar desteklenmez. Yönlendirmeler de HTTPS ve genel IP gerektirir (en çok 5); özel/yerel IP'ler reddedilir. İndirme 60 sn zaman aşımına ve `KT_MAKS_YUKLEME_MB` sınırına tabidir. |
 | `konusmaci_sayisi` | hayır | Pozitif tam sayı; boş veya `0` = otomatik |
 | `esik` | hayır | AHC kosinüs mesafesi eşiği (≥ 0); boş veya `0` = yöntemin ayarlanmış eşiği (`src/varsayilanlar.json`). `konusmaci_sayisi` verilirse eşik kullanılmaz |
 | `referans` | hayır | Referans RTTM dosyası (en çok 5 MB); doğruluk ölçüleri için |
 
-Her ikisi veya hiçbiri gönderilirse `400 DOSYA_VE_ORNEK` / `400 DOSYA_EKSIK`. Yöntem her zaman ECAPA'dır.
+Birden fazla girdi gönderilirse `400 DOSYA_VE_ORNEK`, hiçbiri gönderilmezse `400 DOSYA_EKSIK`. `baglanti` indirilince yüklenen sesle aynı biçim, içerik ve 1800 sn süre doğrulamasından geçer. Yöntem her zaman ECAPA'dır.
 `sira` = önünüzdeki iş sayısı (çalışan dahil); `0` hemen başlar. Analizler **tek çalışanlı kuyrukta** sırayla işlenir (tek GPU).
 
 ### 3.4 Olay akışı (SSE)
@@ -163,7 +164,11 @@ bilinmeyen kodlar yok sayılır; metin olmayan değer `422`. Ad `konusmacilar[].
 
 | HTTP | `kod` | Anlamı |
 |---|---|---|
-| 400 | `DOSYA_EKSIK`, `DOSYA_VE_ORNEK` | `dosya` / `ornek_kimlik`'ten tam olarak biri gerekli |
+| 400 | `DOSYA_EKSIK`, `DOSYA_VE_ORNEK` | `dosya` / `ornek_kimlik` / `baglanti` alanlarından tam olarak biri gerekli |
+| 400 | `BAGLANTI_GECERSIZ` | HTTPS olmayan, özel IP'ye giden veya doğrudan ses dosyası sunmayan bağlantı |
+| 403 | `DRIVE_ERISIM_YOK` | Google Drive dosyası herkese açık değil |
+| 413 | `BAGLANTI_COK_BUYUK` | Bağlantıdan indirilen dosya `KT_MAKS_YUKLEME_MB` sınırını aşıyor |
+| 502 | `BAGLANTI_ERISILEMEDI` | Bağlantı sunucusuna erişilemedi veya sunucu dosyayı sunamadı |
 | 400 | `ORNEK_GECERSIZ` | `ornek_kimlik` desene uymuyor (yol bileşeni, boş, …) |
 | 400 | `DESTEKLENMEYEN_BICIM`, `DOSYA_BOS` | Uzantı wav/mp3/flac değil; dosya boş |
 | 400 | `GECERSIZ_PARAMETRE`, `REFERANS_BOZUK`, `GECERSIZ_BICIM` | Sayı alanları, referans RTTM, `bicim` |
@@ -171,7 +176,7 @@ bilinmeyen kodlar yok sayılır; metin olmayan değer `422`. Ad `konusmacilar[].
 | 404 | `BULUNAMADI`, `ORNEK_YOK` | Kayıt/yol yok; örnek klasörde yok |
 | 405 | `YONTEM_YOK` | Bu adreste bu HTTP yöntemi yok |
 | 409 | `HENUZ_HAZIR`, `ONBELLEK_YOK` | Analiz bitmedi; ara sonuçlar bellekten atıldı |
-| 413 | `DOSYA_COK_BUYUK` | Yükleme sınırı aşıldı (gövde akarken kesilir) |
+| 413 | `DOSYA_COK_BUYUK` | Dosya yükleme sınırı aşıldı (gövde akarken kesilir) |
 | 422 | `GECERSIZ_ISTEK`, `ANALIZ_HATASI` | İstek gövdesi geçersiz; analiz başarısız (`mesaj`'da neden) |
 | 429 | `DENEME_COK` | Çok fazla hatalı şifre denemesi |
 | 500 | `SUNUCU_HATASI` | Beklenmeyen hata |

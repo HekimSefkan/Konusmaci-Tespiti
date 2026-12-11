@@ -237,25 +237,31 @@ export const handlers = [
     const form = await request.formData();
     const dosya = form.get("dosya");
     const ornekKimlik = form.get("ornek_kimlik");
+    const baglanti = form.get("baglanti");
     const konusmaciSayisi = form.get("konusmaci_sayisi");
     const esik = form.get("esik");
 
     const dosyaVar = dosya instanceof File;
     const ornekVar = typeof ornekKimlik === "string" && ornekKimlik !== "";
+    const baglantiVar = typeof baglanti === "string" && baglanti.trim() !== "";
+    const secimSayisi = [dosyaVar, ornekVar, baglantiVar].filter(Boolean).length;
 
-    if (dosyaVar && ornekVar) {
+    if (secimSayisi > 1) {
       return hataYaniti(
         400,
         "DOSYA_VE_ORNEK",
-        "Dosya ve örnek kayıttan yalnızca biri gönderilmelidir."
+        "Dosya, örnek kayıt ve bağlantıdan yalnızca biri gönderilmelidir."
       );
     }
-    if (!dosyaVar && !ornekVar) {
+    if (secimSayisi === 0) {
       return hataYaniti(
         400,
         "DOSYA_EKSIK",
-        "Analiz başlatmak için geçerli bir ses dosyası yükleyin."
+        "Analiz başlatmak için bir ses dosyası, örnek kayıt veya bağlantı seçin."
       );
+    }
+    if (baglantiVar && !/^https:\/\//i.test(String(baglanti).trim())) {
+      return hataYaniti(400, "BAGLANTI_GECERSIZ", "Yalnızca HTTPS ses bağlantıları kabul edilir.");
     }
 
     const id = `anl-${Date.now().toString(36)}-${sayac++}`;
@@ -277,8 +283,11 @@ export const handlers = [
       }
       temelSonuc = sonucKlonla(tanim.sonuc);
       dosyaAdi = tanim.ad;
-    } else {
+    } else if (dosyaVar) {
       dosyaAdi = (dosya as File).name;
+      temelSonuc = dosyaAdindanOrnekSonucSec(dosyaAdi);
+    } else {
+      dosyaAdi = "baglantidan-ses.wav";
       temelSonuc = dosyaAdindanOrnekSonucSec(dosyaAdi);
     }
 
