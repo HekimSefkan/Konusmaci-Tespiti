@@ -1,4 +1,31 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function gecmisPaneliniOlc(page: Page) {
+  const olcu = await page.getByTestId("gecmis-paneli").evaluate((panel) => {
+    const kart = panel.querySelector('[data-testid="gecmis-kaydi"]');
+    if (!kart) return null;
+    const panelRect = panel.getBoundingClientRect();
+    const kartRect = kart.getBoundingClientRect();
+    return {
+      panel: {
+        top: panelRect.top,
+        bottom: panelRect.bottom,
+        height: panelRect.height,
+      },
+      kart: {
+        top: kartRect.top,
+        bottom: kartRect.bottom,
+      },
+      icerikTasiyor:
+        kartRect.top >= panelRect.top && kartRect.bottom <= panelRect.bottom,
+    };
+  });
+  expect(olcu).not.toBeNull();
+  expect(olcu!.panel.top).toBe(0);
+  expect(olcu!.panel.bottom).toBe(page.viewportSize()!.height);
+  expect(olcu!.panel.height).toBe(page.viewportSize()!.height);
+  expect(olcu!.icerikTasiyor).toBe(true);
+}
 
 test.describe("Konuşmacı Tespiti E2E: Yükleme → İlerleme → Tamam", () => {
   test("kilit açma, örnek ses yükleme, canlı 4 aşamalı ilerleme ve sonuç ekranına geçiş", async ({
@@ -58,17 +85,30 @@ test.describe("Konuşmacı Tespiti E2E: Yükleme → İlerleme → Tamam", () =>
     await expect(page.getByTestId("ozet-cumlesi")).toContainText("3 kişi konuşuyor");
     await expect(page.getByText("sldwj_000.0-090.0.wav")).toBeVisible();
 
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByTestId("gecmis-dugmesi").click();
     const gecmisKarti = page.getByTestId("gecmis-kaydi");
     await expect(gecmisKarti).toContainText("sldwj_000.0-090.0.wav");
+    await gecmisPaneliniOlc(page);
+    await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("gecmis-paneli")).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
+    await page.getByTestId("gecmis-dugmesi").click();
+    await page.getByTestId("gecmis-karartma").click({ position: { x: 8, y: 8 } });
+    await expect(page.getByTestId("gecmis-paneli")).toHaveCount(0);
 
     await page.goto("/");
     await page.reload();
     await expect(
       page.getByRole("heading", { name: "Kim, ne zaman konuştu?" })
     ).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.getByTestId("gecmis-dugmesi").click();
-    await expect(page.getByTestId("gecmis-kaydi")).toHaveCount(1);
+    const mobilKart = page.getByTestId("gecmis-kaydi");
+    await expect(mobilKart).toHaveCount(1);
+    await gecmisPaneliniOlc(page);
+    await expect(mobilKart).toBeInViewport();
     await page.getByTestId("gecmis-kaydi-ac").click();
     await expect(page).toHaveURL(/\/analiz\/[^/]+\?yerel=1$/);
     await expect(page.getByTestId("sonuc-sahnesi")).toBeVisible();

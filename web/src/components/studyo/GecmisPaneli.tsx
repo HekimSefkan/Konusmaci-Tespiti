@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { History, Trash2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -46,8 +47,13 @@ export function GecmisPaneli() {
     const escapeIleKapat = (olay: KeyboardEvent) => {
       if (olay.key === "Escape") setAcik(false);
     };
+    const oncekiTasirma = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", escapeIleKapat);
-    return () => window.removeEventListener("keydown", escapeIleKapat);
+    return () => {
+      document.body.style.overflow = oncekiTasirma;
+      window.removeEventListener("keydown", escapeIleKapat);
+    };
   }, [acik]);
 
   const tumunuTemizle = async () => {
@@ -75,34 +81,36 @@ export function GecmisPaneli() {
         <span className="hidden sm:inline">Geçmiş</span>
       </Button>
 
-      <AnimatePresence>
-        {acik && (
-          <>
-            <motion.button
-              type="button"
-              aria-label="Geçmiş panelini kapat"
-              className="fixed inset-0 z-40 cursor-default bg-slate-950/45 backdrop-blur-[2px]"
-              initial={azaltilmis ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={azaltilmis ? undefined : { opacity: 0 }}
-              transition={{ duration: azaltilmis ? 0 : 0.18 }}
-              onClick={() => setAcik(false)}
-            />
-            <motion.aside
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="gecmis-baslik"
-              data-testid="gecmis-paneli"
-              className="glass-card fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--studio-border)] shadow-2xl"
-              initial={azaltilmis ? false : { x: "100%" }}
-              animate={{ x: 0 }}
-              exit={azaltilmis ? undefined : { x: "100%" }}
-              transition={
-                azaltilmis
-                  ? { duration: 0 }
-                  : { type: "spring", stiffness: 260, damping: 28 }
-              }
-            >
+      {createPortal(
+        <AnimatePresence>
+          {acik && (
+            <>
+              <motion.button
+                type="button"
+                aria-label="Geçmiş panelini kapat"
+                data-testid="gecmis-karartma"
+                className="fixed inset-0 z-40 cursor-default bg-slate-950/45 backdrop-blur-[2px]"
+                initial={azaltilmis ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={azaltilmis ? undefined : { opacity: 0 }}
+                transition={{ duration: azaltilmis ? 0 : 0.18 }}
+                onClick={() => setAcik(false)}
+              />
+              <motion.aside
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="gecmis-baslik"
+                data-testid="gecmis-paneli"
+                className="glass-card fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--studio-border)] shadow-2xl"
+                initial={azaltilmis ? false : { x: "100%" }}
+                animate={{ x: 0 }}
+                exit={azaltilmis ? undefined : { x: "100%" }}
+                transition={
+                  azaltilmis
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 260, damping: 28 }
+                }
+              >
               <header className="flex items-center justify-between border-b border-[var(--studio-border)] px-5 py-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[var(--studio-accent)]">
@@ -231,10 +239,12 @@ export function GecmisPaneli() {
               <p className="border-t border-[var(--studio-border)] px-5 py-4 text-xs text-[var(--studio-fg-muted)]">
                 Geçmiş yalnızca bu tarayıcıda saklanır.
               </p>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+              </motion.aside>
+            </>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </>
   );
 }
