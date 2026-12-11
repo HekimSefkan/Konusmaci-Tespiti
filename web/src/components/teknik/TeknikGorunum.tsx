@@ -23,6 +23,26 @@ export function TeknikGorunum({ sonuc, onPencereDinle }: TeknikGorunumProps) {
   const azaltilmis = useAzaltilmisHareket();
   const { tema } = useTema();
   const { teknik } = sonuc;
+  const metrikler = teknik.metrikler;
+  const referansSuresi = Math.max(
+    0.001,
+    (teknik.referans ?? []).reduce(
+      (toplam, segment) => toplam + Math.max(0, segment.bit - segment.bas),
+      0
+    )
+  );
+  const hataYuzdesi = metrikler
+    ? ((metrikler.kacirilan + metrikler.yanlis_alarm + metrikler.karisiklik) /
+        referansSuresi) *
+      100
+    : 0;
+  const hataBilesenleri = metrikler
+    ? ([
+        ["Kaçırılan", metrikler.kacirilan, "bg-sky-500"],
+        ["Yanlış alarm", metrikler.yanlis_alarm, "bg-amber-500"],
+        ["Karışıklık", metrikler.karisiklik, "bg-rose-500"],
+      ] as const)
+    : [];
   const haritaXAraligi = Math.max(
     0.1,
     ...teknik.gomme_haritasi.map((nokta) => Math.abs(nokta.x))
@@ -90,39 +110,46 @@ export function TeknikGorunum({ sonuc, onPencereDinle }: TeknikGorunumProps) {
         <p className={SOZLUK}>
           DER ve JER küçüldükçe sonuç referansa yaklaşır; değişim F1 büyüdükçe geçişler daha iyi bulunur.
         </p>
-        {teknik.metrikler ? (
+        {metrikler ? (
           <>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <MetrikKart ad="DER" deger={teknik.metrikler.der} yon="Düşük daha iyi" />
-              <MetrikKart ad="JER" deger={teknik.metrikler.jer} yon="Düşük daha iyi" />
-              <MetrikKart ad="Değişim F1" deger={teknik.metrikler.f1} yon="Yüksek daha iyi" />
+              <MetrikKart ad="DER" deger={metrikler.der} yon="Düşük daha iyi" />
+              <MetrikKart ad="JER" deger={metrikler.jer} yon="Düşük daha iyi" />
+              <MetrikKart ad="Değişim F1" deger={metrikler.f1} yon="Yüksek daha iyi" />
             </div>
             <div className="mt-4">
               <p className="mb-2 text-sm font-medium">DER bileşenleri</p>
+              <p className="mb-2 text-sm text-[var(--studio-fg-muted)]">
+                Hatalı süre: toplam konuşmanın %{hataYuzdesi.toFixed(1)}'i
+              </p>
               <div
-                className="flex h-5 overflow-hidden rounded-full bg-[var(--studio-border)]"
+                className="flex h-5 overflow-hidden rounded-full bg-[var(--studio-success)]"
                 role="img"
-                aria-label={`Kaçırılan ${teknik.metrikler.kacirilan}, yanlış alarm ${teknik.metrikler.yanlis_alarm}, karışıklık ${teknik.metrikler.karisiklik}`}
+                aria-label={`Kaçırılan ${metrikler.kacirilan}, yanlış alarm ${metrikler.yanlis_alarm}, karışıklık ${metrikler.karisiklik}`}
               >
-                {[
-                  ["Kaçırılan", teknik.metrikler.kacirilan, "bg-sky-500"],
-                  ["Yanlış alarm", teknik.metrikler.yanlis_alarm, "bg-amber-500"],
-                  ["Karışıklık", teknik.metrikler.karisiklik, "bg-rose-500"],
-                ].map(([ad, deger, renk]) => (
+                {hataBilesenleri.map(([ad, deger, renk]) => (
                   <span
                     key={String(ad)}
+                    data-testid="der-hata-bileseni"
                     title={`${ad}: ${Number(deger).toFixed(2)} sn`}
                     className={String(renk)}
                     style={{
-                      width: `${Math.max(0, Number(deger)) / Math.max(0.001, teknik.metrikler!.kacirilan + teknik.metrikler!.yanlis_alarm + teknik.metrikler!.karisiklik) * 100}%`,
+                      width: `${Math.max(0, deger) / referansSuresi * 100}%`,
+                      flexShrink: 0,
                     }}
                   />
                 ))}
+                <span
+                  data-testid="der-dogru-sure"
+                  aria-label="Doğru"
+                  className="shrink-0 bg-[var(--studio-success)]"
+                  style={{ width: `${Math.max(0, 100 - hataYuzdesi)}%` }}
+                />
               </div>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--studio-fg-muted)]">
-                <span>Kaçırılan · {teknik.metrikler.kacirilan.toFixed(2)} sn</span>
-                <span>Yanlış alarm · {teknik.metrikler.yanlis_alarm.toFixed(2)} sn</span>
-                <span>Karışıklık · {teknik.metrikler.karisiklik.toFixed(2)} sn</span>
+                <span>Kaçırılan · {metrikler.kacirilan.toFixed(2)} sn</span>
+                <span>Yanlış alarm · {metrikler.yanlis_alarm.toFixed(2)} sn</span>
+                <span>Karışıklık · {metrikler.karisiklik.toFixed(2)} sn</span>
               </div>
             </div>
           </>
