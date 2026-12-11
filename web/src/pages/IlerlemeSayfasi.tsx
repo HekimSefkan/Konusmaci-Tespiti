@@ -42,6 +42,7 @@ interface KonumDurumu {
   sureSn?: number;
   dalga?: DalgaVerisi;
   baslangicSira?: number;
+  sesDosyasi?: File;
 }
 
 const BOS_HAT_DURUMU: IslemHattiDurumu = {
@@ -207,7 +208,10 @@ export function IlerlemeSayfasi() {
       window.setTimeout(() => {
         navigate(`/analiz/${encodeURIComponent(hedefId)}`, {
           replace: true,
-          state: { ilerlemedenGeldi: true },
+          state: {
+            ilerlemedenGeldi: true,
+            sesDosyasi: konumState?.sesDosyasi,
+          },
         });
       }, azaltilmis ? 80 : 900);
     });
@@ -237,7 +241,10 @@ export function IlerlemeSayfasi() {
         .then(() => {
           if (iptalEdildi) return;
           tamamlandi = true;
-          navigate(`/analiz/${encodeURIComponent(id)}`, { replace: true });
+          navigate(`/analiz/${encodeURIComponent(id)}`, {
+            replace: true,
+            state: { sesDosyasi: konumState?.sesDosyasi },
+          });
         })
         .catch((hata: unknown) => {
           if (iptalEdildi) return;
@@ -254,7 +261,7 @@ export function IlerlemeSayfasi() {
       iptalEdildi = true;
       kaynak.close();
     };
-  }, [azaltilmis, baglantiDenemesi, id, navigate, sureSn]);
+  }, [azaltilmis, baglantiDenemesi, id, konumState?.sesDosyasi, navigate, sureSn]);
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
